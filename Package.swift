@@ -16,6 +16,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "LaunchLensCore"),
+        .executableTarget(name: "launchlens", dependencies: ["LaunchLensCore"]),
         .testTarget(
             name: "LaunchLensCoreTests",
             dependencies: ["LaunchLensCore"],
