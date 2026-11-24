@@ -22,7 +22,8 @@ public enum PlistDiscovery {
         let fallbackLabel = url.deletingPathExtension().lastPathComponent
         guard let data = try? Data(contentsOf: url),
               let object = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
-              let dict = object as? [String: Any]
+              let dict = object as? [String: Any],
+              dict["Label"] is String
         else {
             return JobDefinition(label: fallbackLabel, plistPath: url.path, isInvalid: true)
         }

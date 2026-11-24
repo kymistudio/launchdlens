@@ -77,3 +77,12 @@ import Testing
     let missing = URL(fileURLWithPath: "/nonexistent/launchlens-\(UUID().uuidString)")
     #expect(PlistDiscovery.discover(in: missing).isEmpty)
 }
+
+@Test func plistWithoutLabelOrEmptyIsInvalid() throws {
+    let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+    try writePlist([:], named: "empty.plist", in: dir)
+    try writePlist(["ProgramArguments": ["/bin/true"]], named: "nolabel.plist", in: dir)
+    let jobs = PlistDiscovery.discover(in: dir)
+    #expect(jobs.count == 2)
+    #expect(jobs.allSatisfy { $0.isInvalid })
+}

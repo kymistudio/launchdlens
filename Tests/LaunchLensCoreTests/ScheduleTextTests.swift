@@ -43,3 +43,8 @@ private func job(_ configure: (inout JobDefinition) -> Void) -> JobDefinition {
 @Test func nothingScheduledIsManual() {
     #expect(ScheduleText.describe(job { _ in }) == "manual")
 }
+
+@Test func outOfRangeWeekdaysDoNotCrash() {
+    #expect(ScheduleText.describe(job { $0.calendar = [["Hour": 9, "Minute": 5, "Weekday": -1]] }) == "weekly Sat 09:05")
+    #expect(ScheduleText.describe(job { $0.calendar = [["Hour": 9, "Minute": 5, "Weekday": 8]] }) == "weekly Mon 09:05")
+}

@@ -11,10 +11,10 @@ It is not a plist editor. It never modifies your jobs.
 
 ```
 $ launchlens
-   LABEL               SCHEDULE      RUNS  EXIT  HINT
-✗  com.example.backup  daily 04:00   4     127   command not found
-✓  com.example.sync    every 3600s   812   0
-○  com.example.report  weekly Sat 03:00  -  -    not loaded
+   LABEL               SCHEDULE          RUNS  EXIT  HINT
+✗  com.example.backup  daily 04:00       4     127   command not found
+✓  com.example.sync    every 3600s       812   0
+○  com.example.report  weekly Sat 03:00  -     -     not loaded
 
 2 vendor jobs hidden (use --all to show)
 ```
@@ -22,11 +22,14 @@ $ launchlens
 | Command | What it does |
 |---|---|
 | `launchlens` | table of your jobs: status, schedule, runs, last exit code, short hint |
-| `launchlens --failed` | only failing jobs; **exit status 1 if any fail**, 0 otherwise (scriptable) |
+| `launchlens --failed` | only failing jobs; **exit status 1 if any fail**, 0 otherwise (scriptable); failing vendor jobs do not affect the exit status unless `--all` is given |
 | `launchlens show <label>` | full detail, the fix hint, and the tail of the job's stderr/stdout logs |
 | `--json` | machine-readable output for `list` and `show` |
 | `--all` | include vendor jobs (programs inside an `.app` bundle or under `/Library/`) |
-| `--version`, `--help` | |
+| `--version`, `--help` | print the version, or the usage text |
+
+Exit status 2 means a usage error or an unknown label (for example `launchlens show <label>`
+with no such job).
 
 Example hint for exit 127: *command not found — launchd's PATH is only
 /usr/bin:/bin:/usr/sbin:/sbin; use absolute paths or set EnvironmentVariables.PATH*.
@@ -56,8 +59,9 @@ scripts/bundle.sh             # build/LaunchLens.app (ad-hoc signed)
 LaunchLens reads `launchctl print gui/<uid>/<label>` for every plist and tracks each
 job's run counter and last exit code. A *new failure* is a job whose run counter went
 up and whose last run failed (non-zero exit or killed by a signal), or a job that is
-already failing the first time LaunchLens sees it. You are notified once per
-(job, run count), never repeatedly. Vendor jobs (updaters) never notify. launchd does
+already failing the first time LaunchLens sees it. A notification fires once per new
+failing run. If launchd's run counter resets (for example after a reboot) and the job is
+still failing, that counts as a new failure and notifies again. Vendor jobs (updaters) never notify. launchd does
 not expose the last-run time, so history timestamps are the poll times at which a new
 run was noticed. State lives in `~/Library/Application Support/LaunchLens/history.json`.
 

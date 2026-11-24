@@ -58,3 +58,41 @@ private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     rig.runner.responses["print gui/501/com.example.backup"] = CommandResult(status: 0, stdout: Fixtures.okExit0)
     #expect(rig.engine.poll(now: t0).newFailures.isEmpty)
 }
+
+private func printOutput(state: String, runs: Int, exit: Int) -> CommandResult {
+    CommandResult(status: 0, stdout: Fixtures.launchctlPrint(
+        label: "com.example.backup", state: state,
+        topLevel: ["runs = \(runs)", "last exit code = \(exit)"]))
+}
+
+private let backupKey = "print gui/501/com.example.backup"
+
+@Test func failureAfterAPollSawTheRunningJobIsNotMissed() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    rig.runner.responses[backupKey] = printOutput(state: "not running", runs: 4, exit: 0)
+    #expect(rig.engine.poll(now: t0).newFailures.isEmpty)
+    rig.runner.responses[backupKey] = printOutput(state: "running", runs: 5, exit: 0)
+    #expect(rig.engine.poll(now: t0 + 60).newFailures.isEmpty)
+    rig.runner.responses[backupKey] = printOutput(state: "not running", runs: 5, exit: 1)
+    #expect(rig.engine.poll(now: t0 + 120).newFailures.map(\.runs) == [5])
+    #expect(rig.engine.poll(now: t0 + 180).newFailures.isEmpty)
+}
+
+@Test func transientMissingLiveStateDoesNotRenotify() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    rig.runner.responses[backupKey] = printOutput(state: "not running", runs: 5, exit: 1)
+    #expect(rig.engine.poll(now: t0).newFailures.map(\.runs) == [5])
+    rig.runner.responses[backupKey] = CommandResult(status: 113, stdout: "")
+    #expect(rig.engine.poll(now: t0 + 60).newFailures.isEmpty)
+    rig.runner.responses[backupKey] = printOutput(state: "not running", runs: 5, exit: 1)
+    #expect(rig.engine.poll(now: t0 + 120).newFailures.isEmpty)
+}
+
+@Test func counterResetOfAFailingJobNotifiesOnceThroughTheEngine() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    rig.runner.responses[backupKey] = printOutput(state: "not running", runs: 5, exit: 1)
+    #expect(rig.engine.poll(now: t0).newFailures.map(\.runs) == [5])
+    rig.runner.responses[backupKey] = printOutput(state: "not running", runs: 2, exit: 1)
+    #expect(rig.engine.poll(now: t0 + 60).newFailures.map(\.runs) == [2])
+    #expect(rig.engine.poll(now: t0 + 120).newFailures.isEmpty)
+}

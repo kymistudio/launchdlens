@@ -89,3 +89,12 @@ private struct Rig {
     #expect(bad.exitCode == 2)
     #expect(bad.stderr == "launchlens: unknown option '--bogus'\nTry 'launchlens --help'.\n")
 }
+
+@Test func failedFooterCountsOnlyFailingHiddenVendorJobs() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    let failing = CLIRunner.run(["--failed"], env: rig.env)
+    #expect(failing.stdout.contains("1 vendor job hidden"))
+    rig.runner.responses["print gui/501/com.example.updater"] = CommandResult(status: 0, stdout: Fixtures.okExit0)
+    let healthy = CLIRunner.run(["--failed"], env: rig.env)
+    #expect(!healthy.stdout.contains("vendor job"))
+}

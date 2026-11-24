@@ -37,8 +37,11 @@ public struct MonitorEngine: Sendable {
         let notified = Set(events.map(\.label))
 
         for report in reports {
+            // Skip jobs without live state and jobs mid-run: launchd bumps `runs` at spawn,
+            // so recording a running job would hide that run's later failure.
+            guard let runs = report.runs, report.status != .running else { continue }
             history.record(
-                label: report.label, runs: report.runs ?? 0, exitCode: report.exitCode,
+                label: report.label, runs: runs, exitCode: report.exitCode,
                 at: now, notified: notified.contains(report.label))
         }
         try? history.save(to: historyURL)

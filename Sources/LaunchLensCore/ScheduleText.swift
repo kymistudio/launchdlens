@@ -29,7 +29,7 @@ public enum ScheduleText {
         }
         if let month = entry["Month"] { return "yearly \(month)/\(entry["Day"] ?? 1) \(time)" }
         if let day = entry["Day"] { return "monthly day \(day) \(time)" }
-        if let weekday = entry["Weekday"] { return "weekly \(weekdays[weekday % 7]) \(time)" }
+        if let weekday = entry["Weekday"] { return "weekly \(weekdays[((weekday % 7) + 7) % 7]) \(time)" }
         return hour != nil ? "daily \(time)" : time
     }
 }

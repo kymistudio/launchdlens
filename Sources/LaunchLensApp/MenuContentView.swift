@@ -9,7 +9,7 @@ struct MenuContentView: View {
         if model.visibleReports.isEmpty {
             Text("No LaunchAgents found").disabled(true)
         }
-        ForEach(model.visibleReports, id: \.label) { report in
+        ForEach(model.visibleReports, id: \.definition.plistPath) { report in
             JobMenu(report: report, model: model)
         }
         Divider()

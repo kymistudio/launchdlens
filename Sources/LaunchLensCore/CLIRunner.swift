@@ -75,8 +75,9 @@ public enum CLIRunner {
     private static func list(env: CLIEnvironment, failedOnly: Bool, json: Bool, all: Bool) -> CLIResult {
         let reports = scanner(env).scan()
         var visible = all ? reports : reports.filter { !$0.isVendor }
-        let hidden = reports.count - visible.count
+        let hiddenJobs = all ? [] : reports.filter { $0.isVendor }
         if failedOnly { visible = visible.filter { $0.status.isFailing } }
+        let hidden = failedOnly ? hiddenJobs.filter { $0.status.isFailing }.count : hiddenJobs.count
         let exitCode: Int32 = (failedOnly && !visible.isEmpty) ? 1 : 0
 
         if json { return CLIResult(stdout: JSONFormatter.list(visible), exitCode: exitCode) }
