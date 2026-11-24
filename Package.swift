@@ -17,6 +17,7 @@ let package = Package(
     targets: [
         .target(name: "LaunchLensCore"),
         .executableTarget(name: "launchlens", dependencies: ["LaunchLensCore"]),
+        .executableTarget(name: "LaunchLensApp", dependencies: ["LaunchLensCore"]),
         .testTarget(
             name: "LaunchLensCoreTests",
             dependencies: ["LaunchLensCore"],
