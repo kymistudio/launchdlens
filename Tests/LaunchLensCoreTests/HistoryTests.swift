@@ -1,0 +1,61 @@
+import Foundation
+import Testing
+@testable import LaunchLensCore
+
+private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+@Test func firstSightingStoresStateWithoutAnEvent() {
+    var h = History()
+    h.record(label: "com.example.backup", runs: 4, exitCode: 127, at: t0, notified: false)
+    let entry = h.labels["com.example.backup"]
+    #expect(entry?.lastRuns == 4)
+    #expect(entry?.lastExitCode == 127)
+    #expect(entry?.events.isEmpty == true)
+    #expect(entry?.lastNotifiedRuns == nil)
+}
+
+@Test func increasingRunsAppendsAnEventAtPollTime() {
+    var h = History()
+    h.record(label: "a", runs: 4, exitCode: 0, at: t0, notified: false)
+    h.record(label: "a", runs: 5, exitCode: 1, at: t0 + 60, notified: true)
+    let entry = h.labels["a"]
+    #expect(entry?.events == [RunEvent(runs: 5, exitCode: 1, observedAt: t0 + 60)])
+    #expect(entry?.lastNotifiedRuns == 5)
+}
+
+@Test func sameOrLowerRunsAppendNothing() {
+    var h = History()
+    h.record(label: "a", runs: 4, exitCode: 0, at: t0, notified: false)
+    h.record(label: "a", runs: 4, exitCode: 0, at: t0 + 60, notified: false)
+    h.record(label: "a", runs: 1, exitCode: 0, at: t0 + 120, notified: false)   // counter reset after reboot
+    #expect(h.labels["a"]?.events.isEmpty == true)
+    #expect(h.labels["a"]?.lastRuns == 1)
+}
+
+@Test func keepsAtMostFiftyEventsPerLabel() {
+    var h = History()
+    h.record(label: "a", runs: 0, exitCode: nil, at: t0, notified: false)
+    for run in 1...60 { h.record(label: "a", runs: run, exitCode: 0, at: t0 + Double(run), notified: false) }
+    let events = h.labels["a"]!.events
+    #expect(events.count == History.maxEvents)
+    #expect(events.first?.runs == 11)
+    #expect(events.last?.runs == 60)
+}
+
+@Test func saveAndLoadRoundTripCreatingDirectories() throws {
+    let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+    let url = dir.appendingPathComponent("nested/LaunchLens/history.json")
+    var h = History()
+    h.record(label: "a", runs: 1, exitCode: 0, at: t0, notified: false)
+    h.record(label: "a", runs: 2, exitCode: 1, at: t0 + 60, notified: true)
+    try h.save(to: url)
+    #expect(History.load(from: url) == h)
+}
+
+@Test func missingOrCorruptFileLoadsEmpty() throws {
+    let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+    #expect(History.load(from: dir.appendingPathComponent("nope.json")) == History())
+    let bad = dir.appendingPathComponent("bad.json")
+    try Data("{not json".utf8).write(to: bad)
+    #expect(History.load(from: bad) == History())
+}
