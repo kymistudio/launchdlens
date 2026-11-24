@@ -33,3 +33,16 @@ import Testing
     var noHint = report; noHint.hint = nil
     #expect(NotificationContent.make(for: noHint).body == "failed (exit 127)")
 }
+
+@Test func kickstartFailureMessageNilOnSuccess() {
+    #expect(JobActions.kickstartFailureMessage(label: "a", result: CommandResult(status: 0, stdout: "")) == nil)
+}
+
+@Test func kickstartFailureMessageIncludesExitCodeAndOutput() {
+    let msg = JobActions.kickstartFailureMessage(
+        label: "com.example.backup",
+        result: CommandResult(status: 113, stdout: "Could not find service\n"))
+    #expect(msg == "launchctl kickstart for com.example.backup failed (exit 113).\nCould not find service")
+    let bare = JobActions.kickstartFailureMessage(label: "a", result: CommandResult(status: 1, stdout: "  \n"))
+    #expect(bare == "launchctl kickstart for a failed (exit 1).")
+}

@@ -13,9 +13,11 @@ public protocol CommandRunner: Sendable {
     func run(_ executable: String, _ arguments: [String]) -> CommandResult
 }
 
-/// Runs a real process. stderr is discarded; a launch failure reports status 127.
+/// Runs a real process. stderr is discarded unless `mergeStderr` is set (then it is
+/// appended to stdout); a launch failure reports status 127.
 public struct ProcessCommandRunner: CommandRunner {
-    public init() {}
+    private let mergeStderr: Bool
+    public init(mergeStderr: Bool = false) { self.mergeStderr = mergeStderr }
 
     public func run(_ executable: String, _ arguments: [String]) -> CommandResult {
         let process = Process()
@@ -23,7 +25,7 @@ public struct ProcessCommandRunner: CommandRunner {
         process.arguments = arguments
         let pipe = Pipe()
         process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
+        process.standardError = mergeStderr ? pipe : FileHandle.nullDevice
         do { try process.run() } catch { return CommandResult(status: 127, stdout: "") }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()   // read before wait: avoids pipe-full deadlock
         process.waitUntilExit()

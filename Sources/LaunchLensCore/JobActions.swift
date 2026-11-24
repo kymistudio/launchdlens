@@ -1,3 +1,5 @@
+import Foundation
+
 public enum JobActions {
     public static func printCommand(label: String, uid: Int) -> String {
         "launchctl print gui/\(uid)/\(label)"
@@ -14,5 +16,13 @@ public enum JobActions {
 
     public static func confirmationText(for label: String) -> String {
         "Run \(label) now? This starts the job immediately, outside its schedule."
+    }
+
+    /// User-facing error text for a finished `launchctl kickstart`; nil when it succeeded.
+    public static func kickstartFailureMessage(label: String, result: CommandResult) -> String? {
+        guard result.status != 0 else { return nil }
+        let head = "launchctl kickstart for \(label) failed (exit \(result.status))."
+        let output = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        return output.isEmpty ? head : head + "\n" + output
     }
 }

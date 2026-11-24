@@ -24,13 +24,29 @@ enum MenuActions {
         alert.alertStyle = .warning
         alert.messageText = "Run \(report.label) now?"
         alert.informativeText = JobActions.confirmationText(for: report.label)
-        alert.addButton(withTitle: "Run Now")
-        alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        // Cancel is the default button (Return and Escape both cancel). Run Now is
+        // clickable but has no key equivalent, so it runs only on an explicit click.
+        let cancel = alert.addButton(withTitle: "Cancel")
+        cancel.keyEquivalent = "\r"
+        let run = alert.addButton(withTitle: "Run Now")
+        run.keyEquivalent = ""
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
 
         let arguments = JobActions.kickstartArguments(label: report.label, uid: model.uid)
+        let label = report.label
         Task {
-            _ = await Task.detached { ProcessCommandRunner().run("/bin/launchctl", arguments) }.value
+            let result = await Task.detached {
+                ProcessCommandRunner(mergeStderr: true).run("/bin/launchctl", arguments)
+            }.value
+            if let message = JobActions.kickstartFailureMessage(label: label, result: result) {
+                NSApplication.shared.activate(ignoringOtherApps: true)
+                let failure = NSAlert()
+                failure.alertStyle = .informational
+                failure.messageText = "Run Now failed"
+                failure.informativeText = message
+                failure.addButton(withTitle: "OK")
+                failure.runModal()
+            }
             await model.refresh()
         }
     }

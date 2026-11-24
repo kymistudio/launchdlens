@@ -13,6 +13,7 @@ final class AppModel {
     let uid = Int(getuid())
 
     @ObservationIgnored private let engine: MonitorEngine
+    @ObservationIgnored private var isRefreshing = false
     @ObservationIgnored private var pollTask: Task<Void, Never>?
 
     init() {
@@ -40,7 +41,12 @@ final class AppModel {
         }
     }
 
+    /// At most one poll in flight; a request made while one runs is skipped
+    /// (the running poll is already fresh, and the next timer tick catches up).
     func refresh() async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
         let engine = self.engine
         let result = await Task.detached(priority: .utility) { engine.poll(now: Date()) }.value
         reports = result.reports
