@@ -1,0 +1,77 @@
+# LaunchLens
+
+launchd never tells you when a scheduled job fails. A LaunchAgent can exit with
+status 127 every night for weeks and nothing will say a word. LaunchLens is a free,
+read-mostly monitor for **your** LaunchAgents (`~/Library/LaunchAgents`): a CLI and a
+menu bar app that answer one question — *which of my scheduled jobs are failing, and why?*
+
+It is not a plist editor. It never modifies your jobs.
+
+## CLI
+
+```
+$ launchlens
+   LABEL               SCHEDULE      RUNS  EXIT  HINT
+✗  com.example.backup  daily 04:00   4     127   command not found
+✓  com.example.sync    every 3600s   812   0
+○  com.example.report  weekly Sat 03:00  -  -    not loaded
+
+2 vendor jobs hidden (use --all to show)
+```
+
+| Command | What it does |
+|---|---|
+| `launchlens` | table of your jobs: status, schedule, runs, last exit code, short hint |
+| `launchlens --failed` | only failing jobs; **exit status 1 if any fail**, 0 otherwise (scriptable) |
+| `launchlens show <label>` | full detail, the fix hint, and the tail of the job's stderr/stdout logs |
+| `--json` | machine-readable output for `list` and `show` |
+| `--all` | include vendor jobs (programs inside an `.app` bundle or under `/Library/`) |
+| `--version`, `--help` | |
+
+Example hint for exit 127: *command not found — launchd's PATH is only
+/usr/bin:/bin:/usr/sbin:/sbin; use absolute paths or set EnvironmentVariables.PATH*.
+
+## Menu bar app
+
+A `checklist` icon in the menu bar. When something fails it gets a red badge with the
+count and VoiceOver reads "LaunchLens: N failing jobs". The menu lists failing jobs
+first. Each job has a submenu: **Open Log**, **Reveal plist in Finder**, **Copy
+`launchctl print` command**, and **Run Now…** (asks for confirmation, then runs
+`launchctl kickstart gui/<uid>/<label>`). The footer has Refresh and a "Show vendor
+jobs" toggle. The app polls every 60 seconds and sends a notification when a job newly
+fails; if you deny notifications the app keeps working.
+
+## Build from source
+
+Requires macOS 14+ and the Xcode Command Line Tools (full Xcode is not needed).
+
+```
+swift build -c release        # CLI: .build/release/launchlens
+swift test
+scripts/bundle.sh             # build/LaunchLens.app (ad-hoc signed)
+```
+
+## How failure detection works
+
+LaunchLens reads `launchctl print gui/<uid>/<label>` for every plist and tracks each
+job's run counter and last exit code. A *new failure* is a job whose run counter went
+up and whose last run failed (non-zero exit or killed by a signal), or a job that is
+already failing the first time LaunchLens sees it. You are notified once per
+(job, run count), never repeatedly. Vendor jobs (updaters) never notify. launchd does
+not expose the last-run time, so history timestamps are the poll times at which a new
+run was noticed. State lives in `~/Library/Application Support/LaunchLens/history.json`.
+
+## What it does not do
+
+No plist editing, no system LaunchDaemons, no network access, no telemetry. The only
+action that changes anything is **Run Now…**, and only after you confirm.
+
+## Privacy
+
+Everything runs locally. LaunchLens makes no network requests and sends no telemetry.
+It reads your plists and `launchctl print` output. Its only stored state is the history
+file at `~/Library/Application Support/LaunchLens/history.json` (delete it to reset).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
