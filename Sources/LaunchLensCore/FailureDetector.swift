@@ -29,10 +29,14 @@ public enum FailureDetector {
         for snapshot in current where snapshot.status.isFailing {
             let runs = snapshot.runs ?? 0
             let known = previous.labels[snapshot.label]
-            if known?.lastNotifiedRuns == runs { continue }          // never re-notify (label, runs)
             if let known {
-                guard runs > known.lastRuns else { continue }        // (a) a new run happened
-            }                                                        // (b) else: first sighting
+                if runs < known.lastRuns {
+                    // launchd counter reset (e.g. reboot): a new run; ignore stale notified marker
+                } else {
+                    if known.lastNotifiedRuns == runs { continue }   // never re-notify (label, runs)
+                    guard runs > known.lastRuns else { continue }    // a new run happened
+                }
+            }                                                        // else: first sighting
             events.append(FailureEvent(label: snapshot.label, status: snapshot.status, runs: runs))
         }
         return events

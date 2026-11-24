@@ -59,3 +59,38 @@ private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
     try Data("{not json".utf8).write(to: bad)
     #expect(History.load(from: bad) == History())
 }
+
+@Test func counterDecreaseClearsLastNotifiedRunsAndKeepsEvents() {
+    var h = History()
+    h.record(label: "a", runs: 4, exitCode: 0, at: t0, notified: false)
+    h.record(label: "a", runs: 5, exitCode: 1, at: t0 + 60, notified: true)
+    h.record(label: "a", runs: 1, exitCode: 0, at: t0 + 120, notified: false)
+    #expect(h.labels["a"]?.lastNotifiedRuns == nil)
+    #expect(h.labels["a"]?.events.count == 1)
+    #expect(h.labels["a"]?.lastRuns == 1)
+}
+
+private func corruptFiles(in dir: URL) -> [String] {
+    ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).filter { $0.hasPrefix("history.json.corrupt-") }
+}
+
+@Test(arguments: ["garbage\u{1}\u{2}bytes", "{}", "{\"labels\":[1,2]}"])
+func undecodableFileIsMovedAsideAndLoadsEmpty(content: String) throws {
+    let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+    let url = dir.appendingPathComponent("history.json")
+    try Data(content.utf8).write(to: url)
+    #expect(History.load(from: url) == History())
+    #expect(!FileManager.default.fileExists(atPath: url.path))
+    let moved = corruptFiles(in: dir)
+    #expect(moved.count == 1)
+    if let name = moved.first {
+        #expect(try Data(contentsOf: dir.appendingPathComponent(name)) == Data(content.utf8))
+        #expect(Int(name.dropFirst("history.json.corrupt-".count)) != nil)
+    }
+}
+
+@Test func missingFileLoadsEmptyAndCreatesNothing() throws {
+    let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+    #expect(History.load(from: dir.appendingPathComponent("history.json")) == History())
+    #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).isEmpty)
+}

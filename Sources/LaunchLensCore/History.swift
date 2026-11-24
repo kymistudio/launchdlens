@@ -32,6 +32,9 @@ public struct History: Codable, Equatable, Sendable {
     public mutating func record(label: String, runs: Int, exitCode: Int?, at date: Date, notified: Bool) {
         var entry = labels[label] ?? LabelHistory(
             lastRuns: runs, lastExitCode: exitCode, observedAt: date, lastNotifiedRuns: nil, events: [])
+        if let existing = labels[label], runs < existing.lastRuns {
+            entry.lastNotifiedRuns = nil   // launchd counter reset (e.g. reboot): new epoch
+        }
         if let existing = labels[label], runs > existing.lastRuns {
             entry.events.append(RunEvent(runs: runs, exitCode: exitCode, observedAt: date))
             if entry.events.count > History.maxEvents {
@@ -50,12 +53,19 @@ public struct History: Codable, Equatable, Sendable {
             .appendingPathComponent("Library/Application Support/LaunchLens/history.json")
     }
 
-    /// Missing or unreadable/corrupt file -> empty history.
+    /// Missing file -> empty history. A file that exists but cannot be decoded is
+    /// moved aside to `history.json.corrupt-<unix-timestamp>` (best effort) and
+    /// empty history is returned.
     public static func load(from url: URL) -> History {
         guard let data = try? Data(contentsOf: url) else { return History() }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode(History.self, from: data)) ?? History()
+        if let history = try? decoder.decode(History.self, from: data) { return history }
+        let stamp = Int(Date().timeIntervalSince1970)
+        let aside = url.deletingLastPathComponent()
+            .appendingPathComponent("\(url.lastPathComponent).corrupt-\(stamp)")
+        try? FileManager.default.moveItem(at: url, to: aside)
+        return History()
     }
 
     public func save(to url: URL) throws {

@@ -44,3 +44,35 @@ private func history(_ label: String, runs: Int, notified: Bool = false) -> Hist
                    snap("c", .disabled, runs: nil), snap("d", .invalidPlist, runs: nil)]
     #expect(FailureDetector.detect(previous: History(), current: current).isEmpty)
 }
+
+@Test func counterDecreaseWhileFailingEmits() {
+    let events = FailureDetector.detect(previous: history("a", runs: 10), current: [snap("a", .failed(1), runs: 2)])
+    #expect(events == [FailureEvent(label: "a", status: .failed(1), runs: 2)])
+}
+
+@Test func counterDecreaseWhileOkIsSilent() {
+    #expect(FailureDetector.detect(previous: history("a", runs: 10), current: [snap("a", .ok, runs: 2)]).isEmpty)
+}
+
+@Test func failureAtPreResetNotifiedRunNumberIsEmittedAfterDecrease() {
+    var h = History()
+    h.record(label: "a", runs: 5, exitCode: 1, at: t0, notified: true)      // notified at 5
+    h.record(label: "a", runs: 1, exitCode: 0, at: t0 + 60, notified: false) // reset
+    let events = FailureDetector.detect(previous: h, current: [snap("a", .failed(1), runs: 5)])
+    #expect(events == [FailureEvent(label: "a", status: .failed(1), runs: 5)])
+}
+
+@Test func detectionWithoutRecordedDecreaseStillBypassesNotifiedCheck() {
+    var h = history("a", runs: 10)
+    h.labels["a"]?.lastNotifiedRuns = 2
+    #expect(FailureDetector.detect(previous: h, current: [snap("a", .failed(1), runs: 2)]).count == 1)
+}
+
+@Test func firstSightingFailedNotifiedThenSilent() {
+    let s = [snap("a", .failed(127), runs: 4)]
+    var h = History()
+    let first = FailureDetector.detect(previous: h, current: s)
+    #expect(first.count == 1)
+    h.record(label: "a", runs: 4, exitCode: 127, at: t0, notified: true)
+    #expect(FailureDetector.detect(previous: h, current: s).isEmpty)
+}
