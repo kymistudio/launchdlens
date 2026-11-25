@@ -54,11 +54,10 @@ enum MenuActions {
     /// Destructive: unloads the job and moves its plist to the Trash. Always confirmed first.
     static func remove(_ report: JobReport, model: AppModel) {
         NSApplication.shared.activate(ignoringOtherApps: true)
-        let loaded = report.live != nil && !report.definition.isInvalid
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = "Remove \(report.label)?"
-        alert.informativeText = JobActions.removalConfirmationText(for: report.definition, loaded: loaded, uid: model.uid)
+        alert.informativeText = JobActions.removalConfirmationText(for: report.definition, uid: model.uid)
         // Cancel is the default button; Remove has no key equivalent and runs only on an explicit click.
         let cancel = alert.addButton(withTitle: "Cancel")
         cancel.keyEquivalent = "\r"

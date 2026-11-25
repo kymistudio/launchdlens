@@ -15,11 +15,12 @@ public enum JobActions {
         ["bootout", "gui/\(uid)/\(label)"]
     }
 
-    public static func removalConfirmationText(for job: JobDefinition, loaded: Bool, uid: Int) -> String {
-        let action = loaded
-            ? "This unloads the job (launchctl bootout) and moves \(job.plistPath) to the Trash."
-            : "This moves \(job.plistPath) to the Trash."
-        return action + " To undo, put the file back from the Trash and run: launchctl bootstrap gui/\(uid) \(job.plistPath)"
+    /// Loaded-ness is decided at removal time, so the wording is conditional for valid plists.
+    public static func removalConfirmationText(for job: JobDefinition, uid: Int) -> String {
+        if job.isInvalid {
+            return "This moves \(job.plistPath) to the Trash. To undo, put the file back from the Trash."
+        }
+        return "This unloads the job if it is loaded from this file (launchctl bootout) and moves \(job.plistPath) to the Trash. To undo, put the file back from the Trash (and, if it was loaded, run: launchctl bootstrap gui/\(uid) \(job.plistPath))."
     }
 
     public static func logPath(for job: JobDefinition) -> String? {

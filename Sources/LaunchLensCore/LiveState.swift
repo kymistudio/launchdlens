@@ -7,14 +7,17 @@ public struct LiveState: Equatable, Sendable {
     public var runs: Int?
     public var lastExitCode: Int?
     public var lastSignal: Int?
+    /// The plist launchd loaded this job from (depth-1 `path = …` line).
+    public var path: String?
 
     public init(state: String? = nil, pid: Int? = nil, runs: Int? = nil,
-                lastExitCode: Int? = nil, lastSignal: Int? = nil) {
+                lastExitCode: Int? = nil, lastSignal: Int? = nil, path: String? = nil) {
         self.state = state
         self.pid = pid
         self.runs = runs
         self.lastExitCode = lastExitCode
         self.lastSignal = lastSignal
+        self.path = path
     }
 }
 
@@ -34,6 +37,7 @@ public enum LaunchctlPrintParser {
                 let value = String(line[split.upperBound...]).trimmingCharacters(in: .whitespaces)
                 switch key {
                 case "state": if live.state == nil { live.state = value }
+                case "path": if live.path == nil { live.path = value }
                 case "pid": live.pid = Int(value)
                 case "runs": live.runs = Int(value)
                 case "last exit code": live.lastExitCode = Int(value)

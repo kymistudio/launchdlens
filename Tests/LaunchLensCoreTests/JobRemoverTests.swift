@@ -6,12 +6,24 @@ private final class EventLog: @unchecked Sendable { var events: [String] = [] }
 
 private struct LoggingRunner: CommandRunner {
     let log: EventLog
-    let result: CommandResult
+    let result: CommandResult          // result of bootout
+    let printResult: CommandResult     // result of the fresh `launchctl print`
     func run(_ executable: String, _ arguments: [String]) -> CommandResult {
         log.events.append("run " + ([executable] + arguments).joined(separator: " "))
-        return result
+        return arguments.first == "print" ? printResult : result
     }
 }
+
+private let printCmd = "run /bin/launchctl print gui/501/com.example.old"
+private let bootoutCmd = "run /bin/launchctl bootout gui/501/com.example.old"
+private func printOutput(path: String? = plist) -> CommandResult {
+    var lines = ["gui/501/com.example.old = {", "\tactive count = 0"]
+    if let path { lines.append("\tpath = \(path)") }
+    lines += ["\ttype = LaunchAgent", "\tstate = not running", "\tsome block = {",
+              "\t\tpath = /Users/example/nested/other.plist", "\t}", "}"]
+    return CommandResult(status: 0, stdout: lines.joined(separator: "\n"))
+}
+private let notFound = CommandResult(status: 113, stdout: "Could not find service \"com.example.old\" in domain for user gui: 501")
 
 private struct LoggingTrasher: FileTrasher {
     struct Boom: LocalizedError { var errorDescription: String? { "disk on fire" } }
@@ -35,8 +47,8 @@ private func report(path: String = plist, invalid: Bool = false, loaded: Bool) -
 }
 
 private func remover(_ log: EventLog, result: CommandResult = CommandResult(status: 0, stdout: ""),
-                     trashFails: Bool = false) -> JobRemover {
-    JobRemover(runner: LoggingRunner(log: log, result: result),
+                     print printResult: CommandResult? = nil, trashFails: Bool = false) -> JobRemover {
+    JobRemover(runner: LoggingRunner(log: log, result: result, printResult: printResult ?? printOutput()),
                trasher: LoggingTrasher(log: log, fail: trashFails),
                agentsDirectory: dir)
 }
@@ -45,13 +57,40 @@ private func remover(_ log: EventLog, result: CommandResult = CommandResult(stat
     let log = EventLog()
     let outcome = remover(log).remove(report(loaded: true), uid: 501)
     #expect(outcome == .removed)
-    #expect(log.events == ["run /bin/launchctl bootout gui/501/com.example.old", "trash \(plist)"])
+    #expect(log.events == [printCmd, bootoutCmd, "trash \(plist)"])
 }
 
-@Test func notLoadedJobIsOnlyTrashed() {
+@Test func staleMenuReportDoesNotMatter_disabledJobThatIsLoadedIsBootedOut() {
     let log = EventLog()
+    // menu report says not loaded (live == nil), but launchd has it
     #expect(remover(log).remove(report(loaded: false), uid: 501) == .removed)
-    #expect(log.events == ["trash \(plist)"])
+    #expect(log.events == [printCmd, bootoutCmd, "trash \(plist)"])
+}
+
+@Test func freshPrintNotFoundMeansTrashOnly() {
+    let log = EventLog()
+    // menu report says loaded, but the fresh print says it is gone
+    #expect(remover(log, print: notFound).remove(report(loaded: true), uid: 501) == .removed)
+    #expect(log.events == [printCmd, "trash \(plist)"])
+}
+
+@Test func loadedFromOtherPathIsNotBootedOut() {
+    let log = EventLog()
+    let other = printOutput(path: "/Users/example/Library/LaunchAgents/other-copy.plist")
+    #expect(remover(log, print: other).remove(report(loaded: true), uid: 501) == .removed)
+    #expect(log.events == [printCmd, "trash \(plist)"])
+}
+
+@Test func loadedWithNoPathLineIsBootedOut() {
+    let log = EventLog()
+    #expect(remover(log, print: printOutput(path: nil)).remove(report(loaded: true), uid: 501) == .removed)
+    #expect(log.events == [printCmd, bootoutCmd, "trash \(plist)"])
+}
+
+@Test func parserReadsDepthOnePathAndIgnoresNested() {
+    #expect(LaunchctlPrintParser.parse(printOutput().stdout).path == plist)
+    let onlyNested = "gui/501/x = {\n\tblock = {\n\t\tpath = /Users/example/nested/other.plist\n\t}\n}"
+    #expect(LaunchctlPrintParser.parse(onlyNested).path == nil)
 }
 
 @Test func invalidPlistIsOnlyTrashed() {
@@ -68,7 +107,7 @@ func bootoutAlreadyGoneStillTrashes(output: String) {
     let log = EventLog()
     let outcome = remover(log, result: CommandResult(status: 3, stdout: output)).remove(report(loaded: true), uid: 501)
     #expect(outcome == .removed)
-    #expect(log.events.last == "trash \(plist)")
+    #expect(log.events == [printCmd, bootoutCmd, "trash \(plist)"])
 }
 
 @Test func bootoutOtherFailureDoesNotTrash() {
@@ -79,14 +118,32 @@ func bootoutAlreadyGoneStillTrashes(output: String) {
     #expect(message.contains("exit 5"))
     #expect(message.contains("com.example.old"))
     #expect(message.contains("Input/output error"))
-    #expect(log.events == ["run /bin/launchctl bootout gui/501/com.example.old"])
+    #expect(log.events == [printCmd, bootoutCmd])
 }
 
 @Test func trashFailureIsReported() {
     let log = EventLog()
-    let outcome = remover(log, trashFails: true).remove(report(loaded: false), uid: 501)
-    #expect(outcome == .trashFailed("disk on fire"))
-    #expect(outcome.message == "disk on fire")
+    let outcome = remover(log, trashFails: true).remove(report(loaded: true), uid: 501)
+    #expect(outcome == .trashFailed("Unloaded com.example.old, but could not move \(plist) to the Trash: disk on fire"))
+    #expect(outcome.message == "Unloaded com.example.old, but could not move \(plist) to the Trash: disk on fire")
+}
+
+@Test func trashFailureWithoutUnloadSaysSo() {
+    let log = EventLog()
+    let outcome = remover(log, print: notFound, trashFails: true).remove(report(loaded: false), uid: 501)
+    #expect(outcome == .trashFailed("Could not move \(plist) to the Trash: disk on fire"))
+}
+
+@Test func directoryNamedLikePlistIsRefused() throws {
+    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("ll-\(UUID().uuidString)")
+    let sub = tmp.appendingPathComponent("com.example.old.plist", isDirectory: true)
+    try FileManager.default.createDirectory(at: sub, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: tmp) }
+    let log = EventLog()
+    let r = JobRemover(runner: LoggingRunner(log: log, result: CommandResult(status: 0, stdout: ""), printResult: printOutput()),
+                       trasher: LoggingTrasher(log: log), agentsDirectory: tmp)
+    guard case .refused = r.remove(report(path: sub.path, loaded: true), uid: 501) else { Issue.record("not refused"); return }
+    #expect(log.events.isEmpty)
 }
 
 @Test(arguments: [
@@ -114,12 +171,12 @@ func pathOutsideAgentsDirectoryIsRefused(path: String) {
     #expect(JobActions.bootoutArguments(label: "com.example.old", uid: 501) == ["bootout", "gui/501/com.example.old"])
 }
 
-@Test func removalConfirmationTextLoaded() {
-    let text = JobActions.removalConfirmationText(for: report(loaded: true).definition, loaded: true, uid: 501)
-    #expect(text == "This unloads the job (launchctl bootout) and moves \(plist) to the Trash. To undo, put the file back from the Trash and run: launchctl bootstrap gui/501 \(plist)")
+@Test func removalConfirmationTextValidPlist() {
+    let text = JobActions.removalConfirmationText(for: report(loaded: true).definition, uid: 501)
+    #expect(text == "This unloads the job if it is loaded from this file (launchctl bootout) and moves \(plist) to the Trash. To undo, put the file back from the Trash (and, if it was loaded, run: launchctl bootstrap gui/501 \(plist)).")
 }
 
-@Test func removalConfirmationTextNotLoaded() {
-    let text = JobActions.removalConfirmationText(for: report(loaded: false).definition, loaded: false, uid: 501)
-    #expect(text == "This moves \(plist) to the Trash. To undo, put the file back from the Trash and run: launchctl bootstrap gui/501 \(plist)")
+@Test func removalConfirmationTextInvalidPlist() {
+    let text = JobActions.removalConfirmationText(for: report(invalid: true, loaded: false).definition, uid: 501)
+    #expect(text == "This moves \(plist) to the Trash. To undo, put the file back from the Trash.")
 }
