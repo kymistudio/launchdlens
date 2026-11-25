@@ -49,46 +49,67 @@ public struct JobRemover: Sendable {
             return .refused("Refusing to remove \(report.definition.plistPath): it is not a .plist file directly inside \(directory.path).")
         }
 
-        // Only a regular file or a symlink may be trashed (a directory named x.plist is refused).
-        // A path that does not exist is left to the trasher, which reports the error.
-        if let values = try? URL(fileURLWithPath: report.definition.plistPath)
-            .resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
-           values.isRegularFile != true, values.isSymbolicLink != true {
+        // lstat semantics: a broken symlink still exists. Only a regular file or a symlink may be trashed.
+        let fileType: FileAttributeType
+        do {
+            fileType = try (FileManager.default.attributesOfItem(atPath: report.definition.plistPath)[.type] as? FileAttributeType) ?? .typeUnknown
+        } catch {
+            return .refused("\(report.definition.plistPath) no longer exists; nothing was changed.")
+        }
+        guard fileType == .typeRegular || fileType == .typeSymbolicLink else {
             return .refused("Refusing to remove \(report.definition.plistPath): it is not a regular file.")
         }
 
         let label = report.label
         var unloaded = false
+        var notLoaded = false
         if !report.definition.isInvalid {
-            // Decide loaded-ness now; the menu report can be stale or miss disabled jobs.
-            let live = LaunchctlClient(runner: runner, uid: uid).liveState(label: label)
-            if let live, Self.sameJob(live.path, plist) {
+            // Decide loaded-ness now (fail closed); the menu report can be stale or miss disabled jobs.
+            let printed = runner.run("/bin/launchctl", ["print", "gui/\(uid)/\(label)"])
+            var shouldBootout = false
+            if printed.status == 0 {
+                let live = LaunchctlPrintParser.parse(printed.stdout)
+                shouldBootout = !Self.provablyDifferentFile(live.path, report.definition.plistPath)
+            } else if printed.status == 113 || printed.stdout.lowercased().contains("could not find service") {
+                // not loaded: trash only
+            } else {
+                return .refused("Could not determine whether \(label) is loaded (launchctl print exit \(printed.status)); nothing was changed.")
+            }
+            if shouldBootout {
                 let result = runner.run("/bin/launchctl", JobActions.bootoutArguments(label: label, uid: uid))
-                if result.status != 0 {
+                if result.status == 0 {
+                    unloaded = true
+                } else {
                     let output = result.stdout.lowercased()
-                    let alreadyGone = output.contains("no such process") || output.contains("could not find service")
-                    if !alreadyGone {
+                    guard output.contains("no such process") || output.contains("could not find service") else {
                         let head = "launchctl bootout for \(label) failed (exit \(result.status))."
                         let text = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
                         return .bootoutFailed(text.isEmpty ? head : head + "\n" + text)
                     }
+                    notLoaded = true
                 }
-                unloaded = true
             }
         }
 
         do { try trasher.trash(plist) } catch {
             let reason = error.localizedDescription
-            return .trashFailed(unloaded
-                ? "Unloaded \(label), but could not move \(plist.path) to the Trash: \(reason)"
-                : "Could not move \(plist.path) to the Trash: \(reason)")
+            if unloaded { return .trashFailed("Unloaded \(label), but could not move \(plist.path) to the Trash: \(reason)") }
+            if notLoaded { return .trashFailed("\(label) is not loaded, but could not move \(plist.path) to the Trash: \(reason)") }
+            return .trashFailed("Could not move \(plist.path) to the Trash: \(reason)")
         }
         return .removed
     }
 
-    /// Missing path in the print output is treated as the same job (never trash a plist whose job keeps running).
-    private static func sameJob(_ livePath: String?, _ plist: URL) -> Bool {
-        guard let livePath else { return true }
-        return URL(fileURLWithPath: livePath).standardizedFileURL.path == plist.path
+    /// True only when both paths are readable (symlinks followed) and are different files.
+    /// Anything uncertain (no path, missing, unreadable) is "not provably different" so we boot out.
+    private static func provablyDifferentFile(_ livePath: String?, _ plistPath: String) -> Bool {
+        guard let livePath, let a = identity(livePath), let b = identity(plistPath) else { return false }
+        return a != b
+    }
+
+    private static func identity(_ path: String) -> [UInt64]? {
+        var st = stat()
+        guard stat(path, &st) == 0 else { return nil }
+        return [UInt64(st.st_dev), UInt64(st.st_ino)]
     }
 }
