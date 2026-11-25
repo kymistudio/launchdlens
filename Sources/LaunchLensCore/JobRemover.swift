@@ -52,7 +52,7 @@ public struct JobRemover: Sendable {
         // lstat semantics: a broken symlink still exists. Only a regular file or a symlink may be trashed.
         let fileType: FileAttributeType
         do {
-            fileType = try (FileManager.default.attributesOfItem(atPath: report.definition.plistPath)[.type] as? FileAttributeType) ?? .typeUnknown
+            fileType = try (FileManager.default.attributesOfItem(atPath: plist.path)[.type] as? FileAttributeType) ?? .typeUnknown
         } catch {
             return .refused("\(report.definition.plistPath) no longer exists; nothing was changed.")
         }
@@ -69,7 +69,7 @@ public struct JobRemover: Sendable {
             var shouldBootout = false
             if printed.status == 0 {
                 let live = LaunchctlPrintParser.parse(printed.stdout)
-                shouldBootout = !Self.provablyDifferentFile(live.path, report.definition.plistPath)
+                shouldBootout = !Self.provablyDifferentFile(live.path, plist.path)
             } else if printed.status == 113 || printed.stdout.lowercased().contains("could not find service") {
                 // not loaded: trash only
             } else {
