@@ -11,6 +11,8 @@ final class AppModel {
     }
 
     let uid = Int(getuid())
+    /// The directory jobs are discovered in; Remove… refuses anything outside it.
+    let agentsDirectory = PlistDiscovery.defaultDirectory()
 
     @ObservationIgnored private let engine: MonitorEngine
     @ObservationIgnored private var isRefreshing = false
@@ -20,7 +22,7 @@ final class AppModel {
         showVendor = UserDefaults.standard.bool(forKey: "showVendorJobs")
         engine = MonitorEngine(
             scanner: JobScanner(
-                directory: PlistDiscovery.defaultDirectory(),
+                directory: agentsDirectory,
                 runner: ProcessCommandRunner(),
                 uid: Int(getuid())),
             historyURL: History.defaultURL())

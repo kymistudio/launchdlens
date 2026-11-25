@@ -40,7 +40,10 @@ A `checklist` icon in the menu bar. When something fails it gets a red badge wit
 count and VoiceOver reads "LaunchLens: N failing jobs". The menu lists failing jobs
 first. Each job has a submenu: **Open Log**, **Reveal plist in Finder**, **Copy
 `launchctl print` command**, and **Run Now…** (asks for confirmation, then runs
-`launchctl kickstart gui/<uid>/<label>`). The footer has Refresh and a "Show vendor
+`launchctl kickstart gui/<uid>/<label>`) and **Remove…** (asks for confirmation,
+runs `launchctl bootout gui/<uid>/<label>` if the job is loaded, then moves the plist
+to the Trash; the program, logs and history are untouched, and putting the plist back
+from the Trash plus `launchctl bootstrap` undoes it). The footer has Refresh and a "Show vendor
 jobs" toggle. The app polls every 60 seconds and sends a notification when a job newly
 fails; if you deny notifications the app keeps working.
 
@@ -67,8 +70,9 @@ run was noticed. State lives in `~/Library/Application Support/LaunchLens/histor
 
 ## What it does not do
 
-No plist editing, no system LaunchDaemons, no network access, no telemetry. The only
-action that changes anything is **Run Now…**, and only after you confirm.
+No plist editing, no system LaunchDaemons, no network access, no telemetry. LaunchLens is not
+read-only: the only actions that change anything are **Run Now…** and **Remove…**
+(which moves the plist to the Trash, never deletes it), and only after you confirm.
 
 ## Privacy
 

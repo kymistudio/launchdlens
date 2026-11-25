@@ -52,6 +52,8 @@ private struct JobMenu: View {
             Button("Copy launchctl print command") { MenuActions.copyPrintCommand(report, uid: model.uid) }
             Divider()
             Button("Run Now…") { MenuActions.runNow(report, model: model) }
+            Divider()
+            Button("Remove…") { MenuActions.remove(report, model: model) }
         }
     }
 }
