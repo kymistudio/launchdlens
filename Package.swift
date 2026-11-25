@@ -12,15 +12,15 @@ let testSwiftSettings: [SwiftSetting] =
     : []
 
 let package = Package(
-    name: "LaunchLens",
+    name: "LaunchdLens",
     platforms: [.macOS(.v14)],
     targets: [
-        .target(name: "LaunchLensCore"),
-        .executableTarget(name: "launchlens", dependencies: ["LaunchLensCore"]),
-        .executableTarget(name: "LaunchLensApp", dependencies: ["LaunchLensCore"]),
+        .target(name: "LaunchdLensCore"),
+        .executableTarget(name: "launchdlens", dependencies: ["LaunchdLensCore"]),
+        .executableTarget(name: "LaunchdLensApp", dependencies: ["LaunchdLensCore"]),
         .testTarget(
-            name: "LaunchLensCoreTests",
-            dependencies: ["LaunchLensCore"],
+            name: "LaunchdLensCoreTests",
+            dependencies: ["LaunchdLensCore"],
             swiftSettings: testSwiftSettings
         ),
     ]

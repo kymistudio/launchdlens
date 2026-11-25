@@ -1,7 +1,7 @@
-# LaunchLens
+# LaunchdLens
 
 launchd never tells you when a scheduled job fails. A LaunchAgent can exit with
-status 127 every night for weeks and nothing will say a word. LaunchLens is a free,
+status 127 every night for weeks and nothing will say a word. LaunchdLens is a free,
 read-mostly monitor for **your** LaunchAgents (`~/Library/LaunchAgents`): a CLI and a
 menu bar app that answer one question — *which of my scheduled jobs are failing, and why?*
 
@@ -10,7 +10,7 @@ It is not a plist editor. It never modifies your jobs.
 ## CLI
 
 ```
-$ launchlens
+$ launchdlens
    LABEL               SCHEDULE          RUNS  EXIT  HINT
 ✗  com.example.backup  daily 04:00       4     127   command not found
 ✓  com.example.sync    every 3600s       812   0
@@ -21,14 +21,14 @@ $ launchlens
 
 | Command | What it does |
 |---|---|
-| `launchlens` | table of your jobs: status, schedule, runs, last exit code, short hint |
-| `launchlens --failed` | only failing jobs; **exit status 1 if any fail**, 0 otherwise (scriptable); failing vendor jobs do not affect the exit status unless `--all` is given |
-| `launchlens show <label>` | full detail, the fix hint, and the tail of the job's stderr/stdout logs |
+| `launchdlens` | table of your jobs: status, schedule, runs, last exit code, short hint |
+| `launchdlens --failed` | only failing jobs; **exit status 1 if any fail**, 0 otherwise (scriptable); failing vendor jobs do not affect the exit status unless `--all` is given |
+| `launchdlens show <label>` | full detail, the fix hint, and the tail of the job's stderr/stdout logs |
 | `--json` | machine-readable output for `list` and `show` |
 | `--all` | include vendor jobs (programs inside an `.app` bundle or under `/Library/`) |
 | `--version`, `--help` | print the version, or the usage text |
 
-Exit status 2 means a usage error or an unknown label (for example `launchlens show <label>`
+Exit status 2 means a usage error or an unknown label (for example `launchdlens show <label>`
 with no such job).
 
 Example hint for exit 127: *command not found — launchd's PATH is only
@@ -37,7 +37,7 @@ Example hint for exit 127: *command not found — launchd's PATH is only
 ## Menu bar app
 
 A `checklist` icon in the menu bar. When something fails it gets a red badge with the
-count and VoiceOver reads "LaunchLens: N failing jobs". The menu lists failing jobs
+count and VoiceOver reads "LaunchdLens: N failing jobs". The menu lists failing jobs
 first. Each job has a submenu: **Open Log**, **Reveal plist in Finder**, **Copy
 `launchctl print` command**, and **Run Now…** (asks for confirmation, then runs
 `launchctl kickstart gui/<uid>/<label>`) and **Remove…** (asks for confirmation,
@@ -52,33 +52,33 @@ fails; if you deny notifications the app keeps working.
 Requires macOS 14+ and the Xcode Command Line Tools (full Xcode is not needed).
 
 ```
-swift build -c release        # CLI: .build/release/launchlens
+swift build -c release        # CLI: .build/release/launchdlens
 swift test
-scripts/bundle.sh             # build/LaunchLens.app (ad-hoc signed)
+scripts/bundle.sh             # build/LaunchdLens.app (ad-hoc signed)
 ```
 
 ## How failure detection works
 
-LaunchLens reads `launchctl print gui/<uid>/<label>` for every plist and tracks each
+LaunchdLens reads `launchctl print gui/<uid>/<label>` for every plist and tracks each
 job's run counter and last exit code. A *new failure* is a job whose run counter went
 up and whose last run failed (non-zero exit or killed by a signal), or a job that is
-already failing the first time LaunchLens sees it. A notification fires once per new
+already failing the first time LaunchdLens sees it. A notification fires once per new
 failing run. If launchd's run counter resets (for example after a reboot) and the job is
 still failing, that counts as a new failure and notifies again. Vendor jobs (updaters) never notify. launchd does
 not expose the last-run time, so history timestamps are the poll times at which a new
-run was noticed. State lives in `~/Library/Application Support/LaunchLens/history.json`.
+run was noticed. State lives in `~/Library/Application Support/LaunchdLens/history.json`.
 
 ## What it does not do
 
-No plist editing, no system LaunchDaemons, no network access, no telemetry. LaunchLens is not
+No plist editing, no system LaunchDaemons, no network access, no telemetry. LaunchdLens is not
 read-only: the only actions that change anything are **Run Now…** and **Remove…**
 (which moves the plist to the Trash, never deletes it), and only after you confirm.
 
 ## Privacy
 
-Everything runs locally. LaunchLens makes no network requests and sends no telemetry.
+Everything runs locally. LaunchdLens makes no network requests and sends no telemetry.
 It reads your plists and `launchctl print` output. Its only stored state is the history
-file at `~/Library/Application Support/LaunchLens/history.json` (delete it to reset).
+file at `~/Library/Application Support/LaunchdLens/history.json` (delete it to reset).
 
 ## License
 

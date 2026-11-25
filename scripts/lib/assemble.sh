@@ -1,27 +1,27 @@
 # Sourced by bundle.sh (and later a release script). Builds the release binary and
-# assembles an UNSIGNED build/LaunchLens.app. Caller must cd to the package root first.
+# assembles an UNSIGNED build/LaunchdLens.app. Caller must cd to the package root first.
 
-APP="build/LaunchLens.app"
+APP="build/LaunchdLens.app"
 
 assemble_app() {
   local version="$1"
   swift build -c release
   local bin
-  bin="$(swift build -c release --show-bin-path)/LaunchLensApp"
+  bin="$(swift build -c release --show-bin-path)/LaunchdLensApp"
 
   rm -rf "$APP"
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-  cp "$bin" "$APP/Contents/MacOS/LaunchLens"
+  cp "$bin" "$APP/Contents/MacOS/LaunchdLens"
 
   cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>LaunchLens</string>
-    <key>CFBundleDisplayName</key><string>LaunchLens</string>
-    <key>CFBundleIdentifier</key><string>io.github.kyoangel.launchlens</string>
-    <key>CFBundleExecutable</key><string>LaunchLens</string>
+    <key>CFBundleName</key><string>LaunchdLens</string>
+    <key>CFBundleDisplayName</key><string>LaunchdLens</string>
+    <key>CFBundleIdentifier</key><string>io.github.kyoangel.launchdlens</string>
+    <key>CFBundleExecutable</key><string>LaunchdLens</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>${version}</string>
     <key>CFBundleShortVersionString</key><string>${version}</string>
