@@ -10,6 +10,18 @@ public enum JobActions {
         ["kickstart", "gui/\(uid)/\(label)"]
     }
 
+    /// Arguments for `/bin/launchctl bootout`. Only ever run after the user confirms.
+    public static func bootoutArguments(label: String, uid: Int) -> [String] {
+        ["bootout", "gui/\(uid)/\(label)"]
+    }
+
+    public static func removalConfirmationText(for job: JobDefinition, loaded: Bool, uid: Int) -> String {
+        let action = loaded
+            ? "This unloads the job (launchctl bootout) and moves \(job.plistPath) to the Trash."
+            : "This moves \(job.plistPath) to the Trash."
+        return action + " To undo, put the file back from the Trash and run: launchctl bootstrap gui/\(uid) \(job.plistPath)"
+    }
+
     public static func logPath(for job: JobDefinition) -> String? {
         job.standardErrorPath ?? job.standardOutPath
     }
