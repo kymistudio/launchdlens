@@ -20,6 +20,9 @@ public struct LabelHistory: Codable, Equatable, Sendable {
     /// `runs` value for which a failure notification was already emitted.
     public var lastNotifiedRuns: Int?
     public var events: [RunEvent]
+    /// `runs` value at which the owner marked the current failure as handled.
+    /// Optional so history files written before this field existed decode unchanged.
+    public var handledRuns: Int?
 }
 
 public struct History: Codable, Equatable, Sendable {
@@ -41,6 +44,7 @@ public struct History: Codable, Equatable, Sendable {
                 entry.events.removeFirst(entry.events.count - History.maxEvents)
             }
         }
+        if entry.handledRuns != runs { entry.handledRuns = nil }   // new run or counter reset: the mark no longer applies
         entry.lastRuns = runs
         entry.lastExitCode = exitCode
         entry.observedAt = date
@@ -48,9 +52,34 @@ public struct History: Codable, Equatable, Sendable {
         labels[label] = entry
     }
 
+    /// Marks the current failure of `label` as handled. A no-op (returns false) when there is
+    /// no entry or `runs` is not the entry's latest run count (the job has moved on).
+    @discardableResult
+    public mutating func markHandled(label: String, runs: Int) -> Bool {
+        guard var entry = labels[label], entry.lastRuns == runs else { return false }
+        entry.handledRuns = runs
+        labels[label] = entry
+        return true
+    }
+
+    /// Removes the handled mark. Returns true when a mark was removed.
+    @discardableResult
+    public mutating func unmarkHandled(label: String) -> Bool {
+        guard var entry = labels[label], entry.handledRuns != nil else { return false }
+        entry.handledRuns = nil
+        labels[label] = entry
+        return true
+    }
+
     public static func defaultURL() -> URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/LaunchdLens/history.json")
+    }
+
+    private static func decode(_ data: Data) -> History? {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(History.self, from: data)
     }
 
     /// Missing file -> empty history. A file that exists but cannot be decoded is
@@ -58,14 +87,19 @@ public struct History: Codable, Equatable, Sendable {
     /// empty history is returned.
     public static func load(from url: URL) -> History {
         guard let data = try? Data(contentsOf: url) else { return History() }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        if let history = try? decoder.decode(History.self, from: data) { return history }
+        if let history = decode(data) { return history }
         let stamp = Int(Date().timeIntervalSince1970)
         let aside = url.deletingLastPathComponent()
             .appendingPathComponent("\(url.lastPathComponent).corrupt-\(stamp)")
         try? FileManager.default.moveItem(at: url, to: aside)
         return History()
+    }
+
+    /// Like `load`, but strictly read-only: a missing or undecodable file yields empty
+    /// history and the file is left exactly where it is. Used by the CLI.
+    public static func read(from url: URL) -> History {
+        guard let data = try? Data(contentsOf: url) else { return History() }
+        return decode(data) ?? History()
     }
 
     public func save(to url: URL) throws {
