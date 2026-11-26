@@ -36,3 +36,15 @@ private let failed = JobReport(
     #expect(log[0]["lines"] as? [String] == ["boom"])
     #expect(object["label"] as? String == "com.example.backup")
 }
+
+@Test func jsonCarriesTheHandledFlagInListAndShow() throws {
+    var handled = failed
+    handled.isHandled = true
+    let list = try #require(try JSONSerialization.jsonObject(
+        with: Data(JSONFormatter.list([failed, handled]).utf8)) as? [[String: Any]])
+    #expect(list[0]["handled"] as? Bool == false)
+    #expect(list[1]["handled"] as? Bool == true)
+    let show = try #require(try JSONSerialization.jsonObject(
+        with: Data(JSONFormatter.show(handled, logs: []).utf8)) as? [String: Any])
+    #expect(show["handled"] as? Bool == true)
+}

@@ -22,8 +22,8 @@ public enum TableFormatter {
         } else {
             let header = ["", "LABEL", "SCHEDULE", "RUNS", "EXIT", "HINT"]
             let rows = [header] + reports.map { r in
-                [r.status.symbol, r.label, r.schedule, r.runs.map(String.init) ?? "-",
-                 exitText(r.status), r.hint?.short ?? ""]
+                [r.symbol, r.label, r.schedule, r.runs.map(String.init) ?? "-",
+                 exitText(r.status), hintText(r)]
             }
             let widths = (0..<header.count).map { column in rows.map { $0[column].count }.max() ?? 0 }
             for row in rows {
@@ -37,6 +37,12 @@ public enum TableFormatter {
             out += "\n\(hiddenVendorCount) vendor job\(hiddenVendorCount == 1 ? "" : "s") hidden (use --all to show)\n"
         }
         return out
+    }
+
+    private static func hintText(_ report: JobReport) -> String {
+        let hint = report.hint?.short
+        guard report.isHandled else { return hint ?? "" }
+        return hint.map { "handled · \($0)" } ?? "handled"
     }
 
     private static func exitText(_ status: JobStatus) -> String {
@@ -54,6 +60,7 @@ public enum DetailFormatter {
         let job = report.definition
         var out = "\(report.label)\n"
         out += "  Status:   \(report.status.displayName)\n"
+        if report.isHandled { out += "  Handled:  yes\n" }
         out += "  Schedule: \(report.schedule)\n"
         out += "  Runs:     \(report.runs.map(String.init) ?? "-")\n"
         out += "  Plist:    \(job.plistPath)\n"

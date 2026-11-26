@@ -18,6 +18,7 @@ private struct JobJSON: Encodable {
     var standardOutPath: String?
     var standardErrorPath: String?
     var vendor: Bool
+    var handled: Bool
     var log: [LogJSON]?
 
     init(_ report: JobReport, logs: [LogSection]? = nil) {
@@ -36,6 +37,7 @@ private struct JobJSON: Encodable {
         standardOutPath = report.definition.standardOutPath
         standardErrorPath = report.definition.standardErrorPath
         vendor = report.isVendor
+        handled = report.isHandled
         log = logs?.map { LogJSON(path: $0.path, lines: $0.lines) }
     }
 }

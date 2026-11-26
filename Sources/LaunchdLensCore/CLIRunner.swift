@@ -15,17 +15,21 @@ public struct CLIEnvironment: Sendable {
     public var directory: URL
     public var runner: any CommandRunner
     public var uid: Int
+    /// Read-only: the CLI follows the app's handled marks but never writes this file.
+    public var historyURL: URL
     public var fileExists: @Sendable (String) -> Bool
 
     public init(
         directory: URL,
         runner: any CommandRunner,
         uid: Int,
+        historyURL: URL = History.defaultURL(),
         fileExists: @escaping @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) {
         self.directory = directory
         self.runner = runner
         self.uid = uid
+        self.historyURL = historyURL
         self.fileExists = fileExists
     }
 }
@@ -40,7 +44,8 @@ public enum CLIRunner {
       launchdlens --version | --help
 
     OPTIONS
-      --failed   only failing jobs; exit status 1 if any are failing, else 0
+      --failed   only failing jobs, excluding those marked handled in the app;
+                 exit status 1 if any remain, else 0
       --all      include vendor jobs (programs inside .app bundles or under /Library/)
       --json     machine-readable output
 
@@ -72,12 +77,17 @@ public enum CLIRunner {
         JobScanner(directory: env.directory, runner: env.runner, uid: env.uid, fileExists: env.fileExists)
     }
 
+    /// Scan + handled marks from the app's history (read-only, never moves a corrupt file).
+    private static func reports(_ env: CLIEnvironment) -> [JobReport] {
+        HandledMarker.apply(History.read(from: env.historyURL), to: scanner(env).scan())
+    }
+
     private static func list(env: CLIEnvironment, failedOnly: Bool, json: Bool, all: Bool) -> CLIResult {
-        let reports = scanner(env).scan()
-        var visible = all ? reports : reports.filter { !$0.isVendor }
-        let hiddenJobs = all ? [] : reports.filter { $0.isVendor }
-        if failedOnly { visible = visible.filter { $0.status.isFailing } }
-        let hidden = failedOnly ? hiddenJobs.filter { $0.status.isFailing }.count : hiddenJobs.count
+        let scanned = reports(env)
+        var visible = all ? scanned : scanned.filter { !$0.isVendor }
+        let hiddenJobs = all ? [] : scanned.filter { $0.isVendor }
+        if failedOnly { visible = visible.filter(\.needsAttention) }
+        let hidden = failedOnly ? hiddenJobs.filter(\.needsAttention).count : hiddenJobs.count
         let exitCode: Int32 = (failedOnly && !visible.isEmpty) ? 1 : 0
 
         if json { return CLIResult(stdout: JSONFormatter.list(visible), exitCode: exitCode) }
@@ -86,7 +96,7 @@ public enum CLIRunner {
     }
 
     private static func show(label: String, json: Bool, env: CLIEnvironment) -> CLIResult {
-        guard let report = scanner(env).scan().first(where: { $0.label == label }) else {
+        guard let report = reports(env).first(where: { $0.label == label }) else {
             return CLIResult(stderr: "launchdlens: no job with label '\(label)'\n", exitCode: 2)
         }
         let logs = LogReader.sections(for: report.definition)

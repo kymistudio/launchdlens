@@ -5,7 +5,11 @@ import Testing
 private struct Rig {
     let dir: URL
     let runner = FakeRunner()
-    var env: CLIEnvironment { CLIEnvironment(directory: dir, runner: runner, uid: 501, fileExists: { _ in true }) }
+    /// Lives next to the plists but is not a `.plist`; absent unless a test seeds it.
+    var historyURL: URL { dir.appendingPathComponent("history.json") }
+    var env: CLIEnvironment {
+        CLIEnvironment(directory: dir, runner: runner, uid: 501, historyURL: historyURL, fileExists: { _ in true })
+    }
 
     init() throws {
         dir = try makeTempDir()
@@ -97,4 +101,113 @@ private struct Rig {
     rig.runner.responses["print gui/501/com.example.updater"] = CommandResult(status: 0, stdout: Fixtures.okExit0)
     let healthy = CLIRunner.run(["--failed"], env: rig.env)
     #expect(!healthy.stdout.contains("vendor job"))
+}
+
+private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+/// Seeds history as the app would have: backup seen at `seenRuns` and marked handled at that run.
+private func seedHandled(_ rig: Rig, seenRuns: Int = 4) throws {
+    var h = History()
+    h.record(label: "com.example.backup", runs: seenRuns, exitCode: 127, at: t0, notified: true)
+    h.markHandled(label: "com.example.backup", runs: seenRuns)
+    try h.save(to: rig.historyURL)
+}
+
+@Test func failedOnlyExcludesHandledJobsAndExitsZeroWhenOnlyHandledFailuresExist() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    try seedHandled(rig)   // Fixtures.failing127 has runs = 4
+    let result = CLIRunner.run(["--failed"], env: rig.env)
+    #expect(result.exitCode == 0)
+    #expect(result.stdout == "No failing jobs.\n")
+}
+
+@Test func failedOnlyStillListsUnhandledFailuresAndExitsOne() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    try seedHandled(rig)
+    rig.runner.responses["print gui/501/com.example.sync"] = CommandResult(status: 0, stdout: Fixtures.failing127)
+    let result = CLIRunner.run(["--failed"], env: rig.env)
+    #expect(result.exitCode == 1)
+    #expect(result.stdout.contains("com.example.sync"))
+    #expect(!result.stdout.contains("com.example.backup"))
+}
+
+@Test func aMarkForAnOlderRunDoesNotHideTheFailure() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    try seedHandled(rig, seenRuns: 3)   // job is at runs = 4 now
+    let result = CLIRunner.run(["--failed"], env: rig.env)
+    #expect(result.exitCode == 1)
+    #expect(result.stdout.contains("com.example.backup"))
+}
+
+@Test func tableShowsTildeAndHandledBeforeTheHint() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    try seedHandled(rig)
+    let lines = CLIRunner.run([], env: rig.env).stdout.split(separator: "\n").map(String.init)
+    let backup = try #require(lines.first { $0.contains("com.example.backup") })
+    #expect(backup.hasPrefix("~  com.example.backup"))
+    #expect(backup.hasSuffix("handled · command not found"))
+    let sync = try #require(lines.first { $0.contains("com.example.sync") })
+    #expect(sync.hasPrefix("✓  com.example.sync"))
+}
+
+@Test func failedFooterCountsOnlyUnhandledHiddenVendorFailures() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    var h = History()
+    h.record(label: "com.example.updater", runs: 4, exitCode: 127, at: t0, notified: false)
+    h.markHandled(label: "com.example.updater", runs: 4)
+    try h.save(to: rig.historyURL)
+    // backup stays failing and unhandled, so the table (and its footer) is printed.
+    let result = CLIRunner.run(["--failed"], env: rig.env)
+    #expect(result.exitCode == 1)
+    #expect(result.stdout.contains("com.example.backup"))
+    #expect(!result.stdout.contains("vendor job"))   // the handled updater is not counted as hidden
+}
+
+@Test func jsonHasAHandledFlagPerJob() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    try seedHandled(rig)
+    let result = CLIRunner.run(["--json"], env: rig.env)
+    let array = try #require(try JSONSerialization.jsonObject(with: Data(result.stdout.utf8)) as? [[String: Any]])
+    let flags = Dictionary(uniqueKeysWithValues: array.map { ($0["label"] as! String, $0["handled"] as? Bool) })
+    #expect(flags == ["com.example.backup": true, "com.example.sync": false])
+}
+
+@Test func showAddsAHandledLineAndJsonFlagOnlyWhenHandled() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    #expect(!CLIRunner.run(["show", "com.example.backup"], env: rig.env).stdout.contains("Handled:"))
+    try seedHandled(rig)
+    let text = CLIRunner.run(["show", "com.example.backup"], env: rig.env).stdout
+    #expect(text.contains("Status:   failed (exit 127)\n"))
+    #expect(text.contains("Handled:  yes\n"))
+    let json = CLIRunner.run(["show", "com.example.backup", "--json"], env: rig.env)
+    let object = try #require(try JSONSerialization.jsonObject(with: Data(json.stdout.utf8)) as? [String: Any])
+    #expect(object["handled"] as? Bool == true)
+}
+
+@Test func theCLINeverWritesOrMovesTheHistoryFile() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    // Missing file: nothing is created.
+    _ = CLIRunner.run([], env: rig.env)
+    _ = CLIRunner.run(["--failed", "--json"], env: rig.env)
+    _ = CLIRunner.run(["show", "com.example.backup"], env: rig.env)
+    #expect(!FileManager.default.fileExists(atPath: rig.historyURL.path))
+    // Corrupt file: stays in place, byte for byte, with no .corrupt-* sibling.
+    let garbage = Data("{not json".utf8)
+    try garbage.write(to: rig.historyURL)
+    _ = CLIRunner.run([], env: rig.env)
+    _ = CLIRunner.run(["--failed"], env: rig.env)
+    _ = CLIRunner.run(["show", "com.example.backup"], env: rig.env)
+    #expect(try Data(contentsOf: rig.historyURL) == garbage)
+    let siblings = try FileManager.default.contentsOfDirectory(atPath: rig.dir.path)
+    #expect(!siblings.contains { $0.hasPrefix("history.json.corrupt-") })
+    // Valid file: not rewritten either.
+    try seedHandled(rig)
+    let before = try Data(contentsOf: rig.historyURL)
+    _ = CLIRunner.run([], env: rig.env)
+    #expect(try Data(contentsOf: rig.historyURL) == before)
+}
+
+@Test func helpSaysFailedExcludesJobsMarkedHandledInTheApp() {
+    #expect(CLIRunner.usage.contains("--failed   only failing jobs, excluding those marked handled in the app;"))
+    #expect(CLIRunner.usage.contains("exit status 1 if any remain, else 0"))
 }

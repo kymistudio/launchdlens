@@ -56,3 +56,27 @@ private func report(_ label: String, _ status: JobStatus, runs: Int?, schedule: 
     #expect(text.contains("Log: /Users/example/Library/Logs/backup.err.log\n  backup.sh: line 3: rclone: command not found"))
     #expect(text.contains("Log: /Users/example/Library/Logs/empty.log\n  (empty)"))
 }
+
+@Test func handledRowUsesTildeAndPutsHandledBeforeTheHint() {
+    var withHint = report("com.example.backup", .failed(127), runs: 4,
+                          hint: Hint(short: "command not found", full: "full"))
+    withHint.isHandled = true
+    var noHint = report("com.example.other", .killed(9), runs: 2)
+    noHint.isHandled = true
+    let lines = TableFormatter.render([withHint, noHint], hiddenVendorCount: 0)
+        .split(separator: "\n").map(String.init)
+    #expect(lines[1].hasPrefix("~  com.example.backup"))
+    #expect(lines[1].hasSuffix("handled · command not found"))
+    #expect(lines[2].hasPrefix("~  com.example.other"))
+    #expect(lines[2].hasSuffix("handled"))
+    #expect(lines.allSatisfy { !$0.hasSuffix(" ") })
+}
+
+@Test func detailShowsHandledLineOnlyWhenHandled() {
+    var r = report("com.example.backup", .failed(127), runs: 4)
+    #expect(!DetailFormatter.render(r, logs: []).contains("Handled:"))
+    r.isHandled = true
+    let text = DetailFormatter.render(r, logs: [])
+    #expect(text.contains("  Status:   failed (exit 127)\n"))
+    #expect(text.contains("  Handled:  yes\n"))
+}
