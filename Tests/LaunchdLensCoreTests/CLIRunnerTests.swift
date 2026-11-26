@@ -8,7 +8,7 @@ private struct Rig {
     /// Lives next to the plists but is not a `.plist`; absent unless a test seeds it.
     var historyURL: URL { dir.appendingPathComponent("history.json") }
     var env: CLIEnvironment { env(boot: Date(timeIntervalSince1970: 1_799_000_000)) }
-    func env(boot: Date) -> CLIEnvironment {
+    func env(boot: Date?) -> CLIEnvironment {
         CLIEnvironment(directory: dir, runner: runner, uid: 501, historyURL: historyURL,
                        fileExists: { _ in true }, bootTime: boot)
     }
@@ -226,5 +226,34 @@ private func seedHandled(_ rig: Rig, seenRuns: Int = 4) throws {
     #expect(result.exitCode == 1)
     #expect(result.stdout.contains("com.example.backup"))
     #expect(!result.stdout.contains("handled"))
+    #expect(try Data(contentsOf: rig.historyURL) == before)
+}
+
+
+private let cliBoot = Date(timeIntervalSince1970: 1_799_000_000)
+
+private func seedHandled(_ rig: Rig, boot: Date?) throws {
+    var h = History()
+    h.record(label: "com.example.backup", runs: 4, exitCode: 127, at: t0, notified: true)
+    h.markHandled(label: "com.example.backup", runs: 4)
+    h.bootTime = boot
+    try h.save(to: rig.historyURL)
+}
+
+@Test(arguments: [0.0, 1.0, 59.0, -59.0])
+func marksUnderTheSameOrNearlySameBootAreHonoured(shift: Double) throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    try seedHandled(rig, boot: cliBoot)
+    let result = CLIRunner.run(["--failed"], env: rig.env(boot: cliBoot.addingTimeInterval(shift)))
+    #expect(result.exitCode == 0)
+    #expect(result.stdout == "No failing jobs.\n")
+}
+
+@Test func marksAreHonouredWhenTheCurrentBootTimeIsUnreadable() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    try seedHandled(rig, boot: cliBoot)
+    let before = try Data(contentsOf: rig.historyURL)
+    let result = CLIRunner.run(["--failed"], env: rig.env(boot: nil))
+    #expect(result.exitCode == 0)
     #expect(try Data(contentsOf: rig.historyURL) == before)
 }

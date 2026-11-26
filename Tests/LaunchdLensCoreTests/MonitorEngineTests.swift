@@ -7,7 +7,7 @@ private struct Rig {
     let historyURL: URL
     let runner = FakeRunner()
     var engine: MonitorEngine { engine(boot: bootA) }
-    func engine(boot: Date) -> MonitorEngine {
+    func engine(boot: Date?) -> MonitorEngine {
         MonitorEngine(
             scanner: JobScanner(directory: dir, runner: runner, uid: 501, fileExists: { _ in true }),
             historyURL: historyURL, bootTime: boot)
@@ -203,6 +203,10 @@ private func handledRuns(in rig: Rig) -> Int? {
     #expect(after.reports.first?.isHandled == false)
     #expect(after.newFailures.map(\.runs) == [1])
     #expect(History.load(from: rig.historyURL).bootTime == bootB)
+
+    // Same new boot again: the failure was already notified, so it must not repeat.
+    let again = rig.engine(boot: bootB).poll(now: t0 + 180)
+    #expect(again.newFailures.isEmpty)
 }
 
 @Test func aLegacyHistoryWithoutBootTimeIsNotResetOnFirstPoll() throws {
@@ -212,6 +216,28 @@ private func handledRuns(in rig: Rig) -> Int? {
     h.markHandled(label: "com.example.backup", runs: 4)
     try h.save(to: rig.historyURL)
     let result = rig.engine(boot: bootA).poll(now: t0 + 60)
+    #expect(result.reports.first?.isHandled == true)
+    #expect(result.newFailures.isEmpty)
+    #expect(History.load(from: rig.historyURL).bootTime == bootA)
+}
+
+
+@Test(arguments: [1.0, 59.0, -59.0])
+func aSmallBootTimeShiftIsNotAReboot(shift: Double) throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    _ = rig.engine(boot: bootA).poll(now: t0)
+    #expect(rig.engine(boot: bootA).markHandled(label: "com.example.backup", runs: 4))
+    let result = rig.engine(boot: bootA.addingTimeInterval(shift)).poll(now: t0 + 60)
+    #expect(result.reports.first?.isHandled == true)
+    #expect(result.newFailures.isEmpty)
+    #expect(History.load(from: rig.historyURL).bootTime == bootA)
+}
+
+@Test func anUnreadableBootTimeSkipsTheComparisonAndKeepsTheStoredValue() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    _ = rig.engine(boot: bootA).poll(now: t0)
+    #expect(rig.engine(boot: bootA).markHandled(label: "com.example.backup", runs: 4))
+    let result = rig.engine(boot: nil).poll(now: t0 + 60)
     #expect(result.reports.first?.isHandled == true)
     #expect(result.newFailures.isEmpty)
     #expect(History.load(from: rig.historyURL).bootTime == bootA)

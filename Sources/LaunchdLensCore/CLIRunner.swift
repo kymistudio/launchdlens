@@ -19,7 +19,7 @@ public struct CLIEnvironment: Sendable {
     public var historyURL: URL
     public var fileExists: @Sendable (String) -> Bool
     /// Marks stored under a different boot time are ignored (never rewritten).
-    public var bootTime: Date
+    public var bootTime: Date?
 
     public init(
         directory: URL,
@@ -27,7 +27,7 @@ public struct CLIEnvironment: Sendable {
         uid: Int,
         historyURL: URL = History.defaultURL(),
         fileExists: @escaping @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
-        bootTime: Date = BootTime.current()
+        bootTime: Date? = BootTime.current()
     ) {
         self.directory = directory
         self.runner = runner
@@ -84,7 +84,7 @@ public enum CLIRunner {
     /// Scan + handled marks from the app's history (read-only, never moves a corrupt file).
     private static func reports(_ env: CLIEnvironment) -> [JobReport] {
         var history = History.read(from: env.historyURL)
-        if let stored = history.bootTime, stored != env.bootTime { history.resetForReboot() }   // in memory only
+        if BootTime.isDifferentBoot(stored: history.bootTime, current: env.bootTime) { history.resetForReboot() }   // in memory only
         return HandledMarker.apply(history, to: scanner(env).scan())
     }
 

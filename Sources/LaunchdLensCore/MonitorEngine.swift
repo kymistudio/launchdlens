@@ -33,11 +33,11 @@ private final class EngineLock: @unchecked Sendable {
 public struct MonitorEngine: Sendable {
     private let scanner: JobScanner
     private let historyURL: URL
-    private let bootTime: Date
+    private let bootTime: Date?
     private let lock = EngineLock()
 
     /// `bootTime` is injectable so tests can simulate a reboot.
-    public init(scanner: JobScanner, historyURL: URL, bootTime: Date = BootTime.current()) {
+    public init(scanner: JobScanner, historyURL: URL, bootTime: Date? = BootTime.current()) {
         self.scanner = scanner
         self.historyURL = historyURL
         self.bootTime = bootTime
@@ -50,8 +50,14 @@ public struct MonitorEngine: Sendable {
 
             // A new boot resets launchd's run counters, which a job that fails at every login
             // would not show as a drop: clear marks and counters so its failure counts as new.
-            if let stored = history.bootTime, stored != bootTime { history.resetForReboot() }
-            history.bootTime = bootTime
+            // An unreadable boot time skips the comparison; a small shift (clock step) keeps
+            // the stored value so it does not churn.
+            if BootTime.isDifferentBoot(stored: history.bootTime, current: bootTime) {
+                history.resetForReboot()
+                history.bootTime = bootTime
+            } else if history.bootTime == nil {
+                history.bootTime = bootTime
+            }
 
             // Vendor updaters are recorded but never notify.
             let snapshots = reports.filter { !$0.isVendor }.map {
