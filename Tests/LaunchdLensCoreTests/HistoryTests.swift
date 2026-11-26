@@ -185,3 +185,18 @@ func undecodableFileIsMovedAsideAndLoadsEmpty(content: String) throws {
     #expect(History.read(from: dir.appendingPathComponent("history.json")) == History())
     #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path).isEmpty)
 }
+
+@Test func legacyJSONWithoutBootTimeDecodes() throws {
+    let json = #"{"labels":{}}"#
+    let decoder = JSONDecoder()
+    let h = try decoder.decode(History.self, from: Data(json.utf8))
+    #expect(h.bootTime == nil)
+}
+
+@Test func bootTimeRoundTrips() throws {
+    var h = History()
+    h.bootTime = Date(timeIntervalSince1970: 1_799_000_000)
+    let url = try makeTempDir().appendingPathComponent("h.json")
+    try h.save(to: url)
+    #expect(History.read(from: url).bootTime == h.bootTime)
+}

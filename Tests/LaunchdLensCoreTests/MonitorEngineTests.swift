@@ -6,10 +6,11 @@ private struct Rig {
     let dir: URL
     let historyURL: URL
     let runner = FakeRunner()
-    var engine: MonitorEngine {
+    var engine: MonitorEngine { engine(boot: bootA) }
+    func engine(boot: Date) -> MonitorEngine {
         MonitorEngine(
             scanner: JobScanner(directory: dir, runner: runner, uid: 501, fileExists: { _ in true }),
-            historyURL: historyURL)
+            historyURL: historyURL, bootTime: boot)
     }
 
     init() throws {
@@ -21,6 +22,8 @@ private struct Rig {
     }
 }
 
+private let bootA = Date(timeIntervalSince1970: 1_799_000_000)
+private let bootB = Date(timeIntervalSince1970: 1_799_900_000)
 private let t0 = Date(timeIntervalSince1970: 1_800_000_000)
 
 @Test func existingFailureSurfacesOnceThenStaysQuiet() throws {
@@ -183,4 +186,33 @@ private func handledRuns(in rig: Rig) -> Int? {
     #expect(changed)
     let again = await Task.detached { engine.poll(now: t0 + 60) }.value
     #expect(again.reports.first?.isHandled == true)
+}
+
+@Test func aRebootClearsTheMarkAndANewFailureAtTheSameRunsNotifies() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    let runs1 = Fixtures.launchctlPrint(label: "com.example.backup", state: "not running",
+                                        topLevel: ["runs = 1", "last exit code = 127"])
+    rig.runner.responses["print gui/501/com.example.backup"] = CommandResult(status: 0, stdout: runs1)
+    #expect(rig.engine(boot: bootA).poll(now: t0).newFailures.map(\.runs) == [1])
+    #expect(rig.engine(boot: bootA).markHandled(label: "com.example.backup", runs: 1))
+    let same = rig.engine(boot: bootA).poll(now: t0 + 60)
+    #expect(same.reports.first?.isHandled == true)
+    #expect(same.newFailures.isEmpty)
+
+    let after = rig.engine(boot: bootB).poll(now: t0 + 120)
+    #expect(after.reports.first?.isHandled == false)
+    #expect(after.newFailures.map(\.runs) == [1])
+    #expect(History.load(from: rig.historyURL).bootTime == bootB)
+}
+
+@Test func aLegacyHistoryWithoutBootTimeIsNotResetOnFirstPoll() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    var h = History()
+    h.record(label: "com.example.backup", runs: 4, exitCode: 127, at: t0, notified: true)
+    h.markHandled(label: "com.example.backup", runs: 4)
+    try h.save(to: rig.historyURL)
+    let result = rig.engine(boot: bootA).poll(now: t0 + 60)
+    #expect(result.reports.first?.isHandled == true)
+    #expect(result.newFailures.isEmpty)
+    #expect(History.load(from: rig.historyURL).bootTime == bootA)
 }

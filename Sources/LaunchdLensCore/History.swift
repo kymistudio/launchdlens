@@ -29,6 +29,9 @@ public struct History: Codable, Equatable, Sendable {
     public static let maxEvents = 50
 
     public var labels: [String: LabelHistory] = [:]
+    /// Boot time (whole seconds) seen when this file was last written by the app. Optional so
+    /// history files written before this field existed decode unchanged.
+    public var bootTime: Date?
 
     public init() {}
 
@@ -50,6 +53,17 @@ public struct History: Codable, Equatable, Sendable {
         entry.observedAt = date
         if notified { entry.lastNotifiedRuns = runs }
         labels[label] = entry
+    }
+
+    /// Treats every label as after a counter reset (reboot): clears handled marks and the
+    /// notified marker and rewinds `lastRuns` to 0, so the next failing run counts as new.
+    /// Events are kept.
+    public mutating func resetForReboot() {
+        for label in Array(labels.keys) {
+            labels[label]?.handledRuns = nil
+            labels[label]?.lastNotifiedRuns = nil
+            labels[label]?.lastRuns = 0
+        }
     }
 
     /// Marks the current failure of `label` as handled. A no-op (returns false) when there is

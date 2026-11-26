@@ -7,8 +7,10 @@ private struct Rig {
     let runner = FakeRunner()
     /// Lives next to the plists but is not a `.plist`; absent unless a test seeds it.
     var historyURL: URL { dir.appendingPathComponent("history.json") }
-    var env: CLIEnvironment {
-        CLIEnvironment(directory: dir, runner: runner, uid: 501, historyURL: historyURL, fileExists: { _ in true })
+    var env: CLIEnvironment { env(boot: Date(timeIntervalSince1970: 1_799_000_000)) }
+    func env(boot: Date) -> CLIEnvironment {
+        CLIEnvironment(directory: dir, runner: runner, uid: 501, historyURL: historyURL,
+                       fileExists: { _ in true }, bootTime: boot)
     }
 
     init() throws {
@@ -210,4 +212,19 @@ private func seedHandled(_ rig: Rig, seenRuns: Int = 4) throws {
 @Test func helpSaysFailedExcludesJobsMarkedHandledInTheApp() {
     #expect(CLIRunner.usage.contains("--failed   only failing jobs, excluding those marked handled in the app;"))
     #expect(CLIRunner.usage.contains("exit status 1 if any remain, else 0"))
+}
+
+@Test func marksFromAnEarlierBootAreIgnoredWithoutWritingTheHistory() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    var h = History()
+    h.record(label: "com.example.backup", runs: 4, exitCode: 127, at: t0, notified: true)
+    h.markHandled(label: "com.example.backup", runs: 4)
+    h.bootTime = Date(timeIntervalSince1970: 1_700_000_000)
+    try h.save(to: rig.historyURL)
+    let before = try Data(contentsOf: rig.historyURL)
+    let result = CLIRunner.run(["--failed"], env: rig.env)
+    #expect(result.exitCode == 1)
+    #expect(result.stdout.contains("com.example.backup"))
+    #expect(!result.stdout.contains("handled"))
+    #expect(try Data(contentsOf: rig.historyURL) == before)
 }

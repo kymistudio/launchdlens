@@ -18,19 +18,23 @@ public struct CLIEnvironment: Sendable {
     /// Read-only: the CLI follows the app's handled marks but never writes this file.
     public var historyURL: URL
     public var fileExists: @Sendable (String) -> Bool
+    /// Marks stored under a different boot time are ignored (never rewritten).
+    public var bootTime: Date
 
     public init(
         directory: URL,
         runner: any CommandRunner,
         uid: Int,
         historyURL: URL = History.defaultURL(),
-        fileExists: @escaping @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+        fileExists: @escaping @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
+        bootTime: Date = BootTime.current()
     ) {
         self.directory = directory
         self.runner = runner
         self.uid = uid
         self.historyURL = historyURL
         self.fileExists = fileExists
+        self.bootTime = bootTime
     }
 }
 
@@ -79,7 +83,9 @@ public enum CLIRunner {
 
     /// Scan + handled marks from the app's history (read-only, never moves a corrupt file).
     private static func reports(_ env: CLIEnvironment) -> [JobReport] {
-        HandledMarker.apply(History.read(from: env.historyURL), to: scanner(env).scan())
+        var history = History.read(from: env.historyURL)
+        if let stored = history.bootTime, stored != env.bootTime { history.resetForReboot() }   // in memory only
+        return HandledMarker.apply(history, to: scanner(env).scan())
     }
 
     private static func list(env: CLIEnvironment, failedOnly: Bool, json: Bool, all: Bool) -> CLIResult {

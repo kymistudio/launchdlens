@@ -68,7 +68,7 @@ still failing, that counts as a new failure and notifies again. Vendor jobs (upd
 not expose the last-run time, so history timestamps are the poll times at which a new
 run was noticed. State lives in `~/Library/Application Support/LaunchdLens/history.json`.
 
-**Mark as Handled.** In the menu bar app, a failing job's submenu has "Mark as Handled": the red badge ignores it until that job runs again (a later failing run counts as new and notifies as usual; a success clears it). Handled jobs stay in the list, greyed and shown as `failed (exit N) · handled`, with "Unmark Handled" to undo. The CLI follows these marks read-only: `~` in the table, `handled` in the HINT column, `"handled": true` in `--json`, and `--failed` skips them. Empty `{}` plists (placeholders left by updaters) are treated as vendor jobs.
+**Mark as Handled.** In the menu bar app, a failing job's submenu has "Mark as Handled": the red badge ignores it until that job runs again (a later failing run counts as new and notifies as usual; a success or a reboot clears it). Handled jobs stay in the list, greyed and shown as `failed (exit N) · handled`, with "Unmark Handled" to undo. The CLI follows these marks read-only: `~` in the table, `handled` in the HINT column, `"handled": true` in `--json`, and `--failed` skips them. Empty `{}` plists (placeholders left by updaters) are treated as vendor jobs.
 
 ## What it does not do
 
