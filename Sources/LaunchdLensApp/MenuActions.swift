@@ -17,6 +17,11 @@ enum MenuActions {
         NSPasteboard.general.setString(JobActions.printCommand(label: report.label, uid: uid), forType: .string)
     }
 
+    /// Not destructive (only touches LaunchdLens's own history file), so no confirmation.
+    static func setHandled(_ report: JobReport, handled: Bool, model: AppModel) {
+        Task { await model.setHandled(report, handled: handled) }
+    }
+
     /// The only mutating action in LaunchdLens. Always confirmed first.
     static func runNow(_ report: JobReport, model: AppModel) {
         NSApplication.shared.activate(ignoringOtherApps: true)

@@ -30,6 +30,9 @@ private struct JobMenu: View {
     let model: AppModel
 
     private var title: String {
+        if report.isHandled {
+            return "\(report.symbol) \(report.label) — \(report.statusText)"
+        }
         var text = "\(report.status.symbol) \(report.label)"
         if let hint = report.hint { text += " — \(hint.short)" }
         return text
@@ -41,7 +44,7 @@ private struct JobMenu: View {
     }
 
     var body: some View {
-        Menu(title) {
+        Menu {
             if let hint = report.hint {
                 Text(hint.full).disabled(true)
                 Divider()
@@ -50,10 +53,17 @@ private struct JobMenu: View {
                 .disabled(!hasLog)
             Button("Reveal plist in Finder") { MenuActions.reveal(report) }
             Button("Copy launchctl print command") { MenuActions.copyPrintCommand(report, uid: model.uid) }
+            if report.isHandled {
+                Button("Unmark Handled") { MenuActions.setHandled(report, handled: false, model: model) }
+            } else if report.status.isFailing {
+                Button("Mark as Handled") { MenuActions.setHandled(report, handled: true, model: model) }
+            }
             Divider()
             Button("Run Now…") { MenuActions.runNow(report, model: model) }
             Divider()
             Button("Remove…") { MenuActions.remove(report, model: model) }
+        } label: {
+            Text(title).foregroundStyle(report.isHandled ? Color.secondary : Color.primary)
         }
     }
 }

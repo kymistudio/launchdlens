@@ -16,6 +16,7 @@ final class AppModel {
 
     @ObservationIgnored private let engine: MonitorEngine
     @ObservationIgnored private var isRefreshing = false
+    @ObservationIgnored private var rerunRequested = false
     @ObservationIgnored private var pollTask: Task<Void, Never>?
 
     init() {
@@ -29,7 +30,8 @@ final class AppModel {
     }
 
     var visibleReports: [JobReport] { showVendor ? reports : reports.filter { !$0.isVendor } }
-    var failingCount: Int { visibleReports.filter { $0.status.isFailing }.count }
+    /// Badge and VoiceOver count: failing jobs the owner has not marked handled.
+    var failingCount: Int { visibleReports.filter(\.needsAttention).count }
     var hiddenVendorCount: Int { showVendor ? 0 : reports.filter(\.isVendor).count }
 
     /// Polls every 60 s. The scan itself runs on a background task, never on the main thread.
@@ -45,15 +47,39 @@ final class AppModel {
 
     /// At most one poll in flight; a request made while one runs is skipped
     /// (the running poll is already fresh, and the next timer tick catches up).
-    func refresh() async {
-        guard !isRefreshing else { return }
+    /// `force` is for callers that just changed state on disk (a handled mark): the
+    /// running poll may have read the old state, so one more poll runs right after it.
+    func refresh(force: Bool = false) async {
+        guard !isRefreshing else {
+            if force { rerunRequested = true }
+            return
+        }
         isRefreshing = true
         defer { isRefreshing = false }
         let engine = self.engine
-        let result = await Task.detached(priority: .utility) { engine.poll(now: Date()) }.value
-        reports = result.reports
-        for event in result.newFailures {
-            if let report = result.report(for: event) { FailureNotifier.send(report) }
-        }
+        repeat {
+            rerunRequested = false
+            let result = await Task.detached(priority: .utility) { engine.poll(now: Date()) }.value
+            reports = result.reports
+            for event in result.newFailures {
+                if let report = result.report(for: event) { FailureNotifier.send(report) }
+            }
+        } while rerunRequested
+    }
+
+    /// Marks or unmarks a failing job as handled. The engine call runs off the main thread
+    /// (it takes the same lock as a poll), then the list is refreshed.
+    func setHandled(_ report: JobReport, handled: Bool) async {
+        let engine = self.engine
+        let label = report.label
+        let runs = report.runs
+        await Task.detached(priority: .utility) {
+            if handled {
+                if let runs { engine.markHandled(label: label, runs: runs) }
+            } else {
+                engine.unmarkHandled(label: label)
+            }
+        }.value
+        await refresh(force: true)
     }
 }

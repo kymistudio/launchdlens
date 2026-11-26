@@ -22,7 +22,7 @@ $ launchdlens
 | Command | What it does |
 |---|---|
 | `launchdlens` | table of your jobs: status, schedule, runs, last exit code, short hint |
-| `launchdlens --failed` | only failing jobs; **exit status 1 if any fail**, 0 otherwise (scriptable); failing vendor jobs do not affect the exit status unless `--all` is given |
+| `launchdlens --failed` | only failing jobs; **exit status 1 if any fail**, 0 otherwise (scriptable); failing vendor jobs do not affect the exit status unless `--all` is given; jobs marked **handled** in the menu bar app are excluded |
 | `launchdlens show <label>` | full detail, the fix hint, and the tail of the job's stderr/stdout logs |
 | `--json` | machine-readable output for `list` and `show` |
 | `--all` | include vendor jobs (programs inside an `.app` bundle or under `/Library/`) |
@@ -67,6 +67,8 @@ failing run. If launchd's run counter resets (for example after a reboot) and th
 still failing, that counts as a new failure and notifies again. Vendor jobs (updaters) never notify. launchd does
 not expose the last-run time, so history timestamps are the poll times at which a new
 run was noticed. State lives in `~/Library/Application Support/LaunchdLens/history.json`.
+
+**Mark as Handled.** In the menu bar app, a failing job's submenu has "Mark as Handled": the red badge ignores it until that job runs again (a later failing run counts as new and notifies as usual; a success clears it). Handled jobs stay in the list, greyed and shown as `failed (exit N) · handled`, with "Unmark Handled" to undo. The CLI follows these marks read-only: `~` in the table, `handled` in the HINT column, `"handled": true` in `--json`, and `--failed` skips them. Empty `{}` plists (placeholders left by updaters) are treated as vendor jobs.
 
 ## What it does not do
 
