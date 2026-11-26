@@ -50,3 +50,13 @@ private func makeScanner(_ dir: URL, _ runner: FakeRunner) -> JobScanner {
     #expect(Set(reports.map(\.status.name)) == ["invalid-plist", "disabled"])
     #expect(runner.calls.isEmpty)
 }
+
+@Test func emptyPlistBecomesAHiddenVendorReportWithThePlaceholderHint() throws {
+    let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+    try writePlist([:], named: "com.example.keystone.agent.plist", in: dir)
+    let reports = makeScanner(dir, FakeRunner()).scan()
+    #expect(reports.count == 1)
+    #expect(reports[0].status == .invalidPlist)
+    #expect(reports[0].isVendor)
+    #expect(reports[0].hint?.short == "empty placeholder")
+}

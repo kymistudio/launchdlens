@@ -12,6 +12,9 @@ public struct JobDefinition: Equatable, Sendable {
     public var keepAlive: Bool
     public var disabled: Bool
     public var isInvalid: Bool
+    /// The plist parsed to an empty dictionary (e.g. a placeholder left by another app's updater).
+    /// Always together with `isInvalid`.
+    public var isEmptyPlaceholder: Bool
 
     public init(
         label: String,
@@ -25,7 +28,8 @@ public struct JobDefinition: Equatable, Sendable {
         runAtLoad: Bool = false,
         keepAlive: Bool = false,
         disabled: Bool = false,
-        isInvalid: Bool = false
+        isInvalid: Bool = false,
+        isEmptyPlaceholder: Bool = false
     ) {
         self.label = label
         self.plistPath = plistPath
@@ -39,6 +43,7 @@ public struct JobDefinition: Equatable, Sendable {
         self.keepAlive = keepAlive
         self.disabled = disabled
         self.isInvalid = isInvalid
+        self.isEmptyPlaceholder = isEmptyPlaceholder
     }
 
     /// `Program` if present, else the first `ProgramArguments` entry.

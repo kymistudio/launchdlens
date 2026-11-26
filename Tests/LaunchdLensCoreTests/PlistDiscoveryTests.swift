@@ -86,3 +86,35 @@ import Testing
     #expect(jobs.count == 2)
     #expect(jobs.allSatisfy { $0.isInvalid })
 }
+
+@Test func emptyDictPlistIsAnEmptyPlaceholder() throws {
+    let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+    try writePlist([:], named: "com.example.keystone.agent.plist", in: dir)
+    let jobs = PlistDiscovery.discover(in: dir)
+    #expect(jobs.count == 1)
+    #expect(jobs[0].label == "com.example.keystone.agent")
+    #expect(jobs[0].isInvalid)
+    #expect(jobs[0].isEmptyPlaceholder)
+}
+
+@Test func plistWithKeysButNoLabelIsNotAPlaceholder() throws {
+    let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+    try writePlist(["ProgramArguments": ["/bin/true"]], named: "nolabel.plist", in: dir)
+    let job = PlistDiscovery.discover(in: dir)[0]
+    #expect(job.isInvalid)
+    #expect(!job.isEmptyPlaceholder)
+}
+
+@Test func unparseableFileIsNotAPlaceholder() throws {
+    let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+    try Data("this is not a plist".utf8).write(to: dir.appendingPathComponent("broken.plist"))
+    let job = PlistDiscovery.discover(in: dir)[0]
+    #expect(job.isInvalid)
+    #expect(!job.isEmptyPlaceholder)
+}
+
+@Test func validJobIsNotAPlaceholder() throws {
+    let dir = try makeTempDir(); defer { try? FileManager.default.removeItem(at: dir) }
+    try writePlist(["Label": "com.example.ok"], named: "ok.plist", in: dir)
+    #expect(!PlistDiscovery.discover(in: dir)[0].isEmptyPlaceholder)
+}

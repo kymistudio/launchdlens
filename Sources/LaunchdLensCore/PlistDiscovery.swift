@@ -20,13 +20,18 @@ public enum PlistDiscovery {
 
     static func parse(_ url: URL) -> JobDefinition {
         let fallbackLabel = url.deletingPathExtension().lastPathComponent
+        let invalid = JobDefinition(label: fallbackLabel, plistPath: url.path, isInvalid: true)
         guard let data = try? Data(contentsOf: url),
               let object = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil),
-              let dict = object as? [String: Any],
-              dict["Label"] is String
+              let dict = object as? [String: Any]
         else {
-            return JobDefinition(label: fallbackLabel, plistPath: url.path, isInvalid: true)
+            return invalid
         }
+        if dict.isEmpty {
+            return JobDefinition(label: fallbackLabel, plistPath: url.path,
+                                 isInvalid: true, isEmptyPlaceholder: true)
+        }
+        guard dict["Label"] is String else { return invalid }
 
         let keepAlive: Bool
         if let flag = dict["KeepAlive"] as? Bool { keepAlive = flag } else { keepAlive = dict["KeepAlive"] != nil }

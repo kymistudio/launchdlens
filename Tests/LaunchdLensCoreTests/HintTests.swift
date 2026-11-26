@@ -58,3 +58,20 @@ private func hint(_ status: JobStatus, job j: JobDefinition = job, exists: Bool 
     #expect(hint(.disabled) == nil)
     #expect(hint(.invalidPlist)?.short == "invalid plist")
 }
+
+@Test func emptyPlaceholderHint() {
+    var placeholder = job
+    placeholder.isInvalid = true
+    placeholder.isEmptyPlaceholder = true
+    let h = hint(.invalidPlist, job: placeholder)
+    #expect(h?.short == "empty placeholder")
+    #expect(h?.full == "empty plist (no keys) — usually a placeholder left by another app's updater; launchd ignores it")
+}
+
+@Test func otherInvalidPlistsKeepTheParseHint() {
+    var invalid = job
+    invalid.isInvalid = true
+    let h = hint(.invalidPlist, job: invalid)
+    #expect(h?.short == "invalid plist")
+    #expect(h?.full == "plist could not be parsed — check it with `plutil -lint /Users/example/Library/LaunchAgents/com.example.backup.plist`")
+}

@@ -20,6 +20,10 @@ public enum HintProvider {
         case .ok, .running, .neverRun, .disabled:
             return nil
         case .invalidPlist:
+            if job.isEmptyPlaceholder {
+                return Hint(short: "empty placeholder",
+                            full: "empty plist (no keys) — usually a placeholder left by another app's updater; launchd ignores it")
+            }
             return Hint(short: "invalid plist",
                         full: "plist could not be parsed — check it with `plutil -lint \(job.plistPath)`")
         case .failed, .killed, .notLoaded:

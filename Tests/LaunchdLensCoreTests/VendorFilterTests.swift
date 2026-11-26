@@ -22,3 +22,16 @@ private func job(args: [String], program: String? = nil) -> JobDefinition {
 @Test func noExecutableIsNotVendor() {
     #expect(!VendorFilter.isVendor(job(args: [])))
 }
+
+@Test func emptyPlaceholderIsVendor() {
+    var placeholder = job(args: [])
+    placeholder.isInvalid = true
+    placeholder.isEmptyPlaceholder = true
+    #expect(VendorFilter.isVendor(placeholder))
+}
+
+@Test func otherInvalidPlistsAreNotVendor() {
+    var invalid = job(args: [])
+    invalid.isInvalid = true
+    #expect(!VendorFilter.isVendor(invalid))
+}
