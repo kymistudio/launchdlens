@@ -14,11 +14,26 @@ public struct PollResult: Sendable {
     }
 }
 
+/// Reference-type mutex shared by all copies of a `MonitorEngine`. `NSLock` is thread-safe,
+/// so declaring the wrapper `@unchecked Sendable` is sound.
+private final class EngineLock: @unchecked Sendable {
+    private let lock = NSLock()
+
+    func withLock<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
+    }
+}
+
 /// One polling step: scan jobs, detect new failures against stored history,
 /// update and persist the history. Safe to call from a background thread.
+/// `poll`, `markHandled` and `unmarkHandled` are serialized by one lock, so a mark made
+/// while a poll is running waits for it and is never overwritten by that poll's save.
 public struct MonitorEngine: Sendable {
     private let scanner: JobScanner
     private let historyURL: URL
+    private let lock = EngineLock()
 
     public init(scanner: JobScanner, historyURL: URL) {
         self.scanner = scanner
@@ -26,25 +41,51 @@ public struct MonitorEngine: Sendable {
     }
 
     public func poll(now: Date) -> PollResult {
-        var history = History.load(from: historyURL)
-        let reports = scanner.scan()
+        lock.withLock {
+            var history = History.load(from: historyURL)
+            let reports = scanner.scan()
 
-        // Vendor updaters are recorded but never notify.
-        let snapshots = reports.filter { !$0.isVendor }.map {
-            JobSnapshot(label: $0.label, status: $0.status, runs: $0.runs, exitCode: $0.exitCode)
-        }
-        let events = FailureDetector.detect(previous: history, current: snapshots)
-        let notified = Set(events.map(\.label))
+            // Vendor updaters are recorded but never notify.
+            let snapshots = reports.filter { !$0.isVendor }.map {
+                JobSnapshot(label: $0.label, status: $0.status, runs: $0.runs, exitCode: $0.exitCode)
+            }
+            let events = FailureDetector.detect(previous: history, current: snapshots)
+            let notified = Set(events.map(\.label))
 
-        for report in reports {
-            // Skip jobs without live state and jobs mid-run: launchd bumps `runs` at spawn,
-            // so recording a running job would hide that run's later failure.
-            guard let runs = report.runs, report.status != .running else { continue }
-            history.record(
-                label: report.label, runs: runs, exitCode: report.exitCode,
-                at: now, notified: notified.contains(report.label))
+            for report in reports {
+                // Skip jobs without live state and jobs mid-run: launchd bumps `runs` at spawn,
+                // so recording a running job would hide that run's later failure.
+                guard let runs = report.runs, report.status != .running else { continue }
+                history.record(
+                    label: report.label, runs: runs, exitCode: report.exitCode,
+                    at: now, notified: notified.contains(report.label))
+            }
+            try? history.save(to: historyURL)
+            // Applied after recording, so a mark for an older run is already cleared.
+            return PollResult(reports: HandledMarker.apply(history, to: reports), newFailures: events)
         }
-        try? history.save(to: historyURL)
-        return PollResult(reports: reports, newFailures: events)
+    }
+
+    /// Marks the current failure of `label` (at `runs`) as handled. Returns false, writing
+    /// nothing, when the job has no history or has moved on to a different run.
+    @discardableResult
+    public func markHandled(label: String, runs: Int) -> Bool {
+        lock.withLock {
+            var history = History.load(from: historyURL)
+            guard history.markHandled(label: label, runs: runs) else { return false }
+            try? history.save(to: historyURL)
+            return true
+        }
+    }
+
+    /// Removes the handled mark of `label`. Returns false when there was none.
+    @discardableResult
+    public func unmarkHandled(label: String) -> Bool {
+        lock.withLock {
+            var history = History.load(from: historyURL)
+            guard history.unmarkHandled(label: label) else { return false }
+            try? history.save(to: historyURL)
+            return true
+        }
     }
 }

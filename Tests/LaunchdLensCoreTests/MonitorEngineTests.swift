@@ -96,3 +96,91 @@ private let backupKey = "print gui/501/com.example.backup"
     #expect(rig.engine.poll(now: t0 + 60).newFailures.map(\.runs) == [2])
     #expect(rig.engine.poll(now: t0 + 120).newFailures.isEmpty)
 }
+
+private func handledRuns(in rig: Rig) -> Int? {
+    History.load(from: rig.historyURL).labels["com.example.backup"]?.handledRuns
+}
+
+@Test func markThenPollWithTheSameRunsIsHandledAndQuiet() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    let engine = rig.engine
+    let first = engine.poll(now: t0)
+    #expect(first.reports.first?.needsAttention == true)
+    #expect(engine.markHandled(label: "com.example.backup", runs: 4))
+    let second = engine.poll(now: t0 + 60)
+    #expect(second.reports.first?.label == "com.example.backup")
+    #expect(second.reports.first?.isHandled == true)
+    #expect(second.reports.first?.needsAttention == false)
+    #expect(second.newFailures.isEmpty)
+    #expect(handledRuns(in: rig) == 4)
+}
+
+@Test func theMarkSurvivesRepeatedPollsWithTheSameRuns() throws {
+    // A mark written between polls must still be there for every later poll: the history
+    // file is the single shared state, and poll never overwrites handledRuns for unchanged runs.
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    let engine = rig.engine
+    _ = engine.poll(now: t0)
+    engine.markHandled(label: "com.example.backup", runs: 4)
+    for step in 1...3 {
+        #expect(engine.poll(now: t0 + Double(step) * 60).reports.first?.isHandled == true)
+    }
+    #expect(handledRuns(in: rig) == 4)
+}
+
+@Test func markWithStaleRunsOrBeforeAnyPollIsIgnored() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    let engine = rig.engine
+    #expect(!engine.markHandled(label: "com.example.backup", runs: 4))   // no history yet
+    #expect(!FileManager.default.fileExists(atPath: rig.historyURL.path))
+    _ = engine.poll(now: t0)
+    #expect(!engine.markHandled(label: "com.example.backup", runs: 3))   // job already at runs 4
+    #expect(engine.poll(now: t0 + 60).reports.first?.isHandled == false)
+}
+
+@Test func aNewFailingRunAfterTheMarkIsNotHandledAndNotifiesAgain() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    let engine = rig.engine
+    _ = engine.poll(now: t0)
+    engine.markHandled(label: "com.example.backup", runs: 4)
+    rig.runner.responses[backupKey] = printOutput(state: "not running", runs: 5, exit: 127)
+    let result = engine.poll(now: t0 + 60)
+    #expect(result.reports.first?.isHandled == false)
+    #expect(result.reports.first?.needsAttention == true)
+    #expect(result.newFailures.map(\.runs) == [5])
+    #expect(handledRuns(in: rig) == nil)
+}
+
+@Test func aSucceedingRunAfterTheMarkClearsItForGood() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    let engine = rig.engine
+    _ = engine.poll(now: t0)
+    engine.markHandled(label: "com.example.backup", runs: 4)
+    rig.runner.responses[backupKey] = printOutput(state: "not running", runs: 5, exit: 0)
+    #expect(engine.poll(now: t0 + 60).reports.first?.status == .ok)
+    #expect(handledRuns(in: rig) == nil)
+    rig.runner.responses[backupKey] = printOutput(state: "not running", runs: 6, exit: 1)
+    #expect(engine.poll(now: t0 + 120).reports.first?.isHandled == false)
+}
+
+@Test func unmarkHandledRestoresAttention() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    let engine = rig.engine
+    _ = engine.poll(now: t0)
+    engine.markHandled(label: "com.example.backup", runs: 4)
+    #expect(engine.unmarkHandled(label: "com.example.backup"))
+    #expect(!engine.unmarkHandled(label: "com.example.backup"))
+    #expect(engine.poll(now: t0 + 60).reports.first?.needsAttention == true)
+}
+
+@Test func engineCallsWorkFromDetachedTasks() async throws {
+    // Mirrors AppModel: poll and mark run on detached background tasks. Compiling this under
+    // Swift 6 strict concurrency proves the engine and its lock are Sendable-correct.
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    let engine = rig.engine
+    _ = await Task.detached { engine.poll(now: t0) }.value
+    let changed = await Task.detached { engine.markHandled(label: "com.example.backup", runs: 4) }.value
+    #expect(changed)
+    let again = await Task.detached { engine.poll(now: t0 + 60) }.value
+    #expect(again.reports.first?.isHandled == true)
+}
