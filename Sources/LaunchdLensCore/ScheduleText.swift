@@ -12,6 +12,14 @@ public enum ScheduleText {
         return parts.isEmpty ? "manual" : parts.joined(separator: ", ")
     }
 
+    /// Readable length of a `StartInterval`: `45s`, `5 min`, `90 min`, `2 hr`.
+    /// (`describe` keeps its existing `every 3600s` wording for the table.)
+    public static func interval(_ seconds: Int) -> String {
+        if seconds >= 3600, seconds % 3600 == 0 { return "\(seconds / 3600) hr" }
+        if seconds >= 60, seconds % 60 == 0 { return "\(seconds / 60) min" }
+        return "\(seconds)s"
+    }
+
     private static func calendarText(_ entries: [[String: Int]]) -> String {
         if entries.count > 3 { return "\(entries.count) calendar times" }
         return entries.map(entryText).joined(separator: ", ")
