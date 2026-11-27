@@ -2,7 +2,8 @@ import Foundation
 
 /// Next fire time of a launchd `StartCalendarInterval` (array of entries), per `launchd.plist(5)`.
 public enum NextRun {
-    /// Search horizon; covers `Month 2, Day 29` (next leap day is at most 4 years away).
+    /// Search horizon. Covers `Month 2, Day 29` except across non-leap century years (e.g. 2100),
+    /// where such an entry returns nil.
     public static let horizonYears = 4
 
     /// Earliest time strictly after `now` (minute resolution: seconds are dropped) that matches
@@ -35,6 +36,7 @@ public enum NextRun {
             if matchesDay(entry, day: day, calendar: calendar) {
                 for hour in hours {
                     for minute in minutes where !isFirstDay || hour * 60 + minute >= startMinuteOfDay {
+                        // Intentional: on a DST fall-back day the repeated hour's earlier instance can be before `start`; this check rejects it.
                         if let candidate = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day),
                            candidate >= start, candidate <= limit {
                             return candidate

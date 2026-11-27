@@ -36,7 +36,7 @@ public struct JobInfo: Equatable, Sendable {
     /// numbering that `NextRun` and the Month matching rely on.
     public static func systemCalendar() -> Calendar {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone.current
+        calendar.timeZone = TimeZone.autoupdatingCurrent
         calendar.locale = Locale(identifier: "en_US_POSIX")
         return calendar
     }
