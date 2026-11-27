@@ -13,6 +13,13 @@ private struct Rig {
                        fileExists: { _ in true }, bootTime: boot)
     }
 
+    /// Fixed clock, calendar and home directory for the `Next:` / `Last run:` lines.
+    func env(now: Date, calendar: Calendar) -> CLIEnvironment {
+        CLIEnvironment(directory: dir, runner: runner, uid: 501, historyURL: historyURL,
+                       fileExists: { _ in true }, bootTime: Date(timeIntervalSince1970: 1_799_000_000),
+                       now: { now }, calendar: calendar, homeDirectory: "/Users/example")
+    }
+
     init() throws {
         dir = try makeTempDir()
         try writePlist(["Label": "com.example.backup", "ProgramArguments": ["/bin/bash", "/Users/example/b.sh"]],
@@ -256,4 +263,33 @@ func marksUnderTheSameOrNearlySameBootAreHonoured(shift: Double) throws {
     let result = CLIRunner.run(["--failed"], env: rig.env(boot: nil))
     #expect(result.exitCode == 0)
     #expect(try Data(contentsOf: rig.historyURL) == before)
+}
+
+@Test func showPrintsNextAndLastRunLines() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    try writePlist(["Label": "com.example.nightly", "ProgramArguments": ["/bin/bash", "/Users/example/n.sh"],
+                    "StartCalendarInterval": ["Hour": 4, "Minute": 0]], named: "nightly.plist", in: rig.dir)
+    rig.runner.responses["print gui/501/com.example.nightly"] = CommandResult(status: 0, stdout: Fixtures.okExit0)
+    // The app saw run 3 at 04:44 today, exit 0 (run 2 first, so run 3 is recorded as an event).
+    var history = History()
+    history.record(label: "com.example.nightly", runs: 2, exitCode: 0, at: taipei(2026, 11, 26, 4, 44), notified: false)
+    history.record(label: "com.example.nightly", runs: 3, exitCode: 0, at: taipei(2026, 11, 27, 4, 44), notified: false)
+    try history.save(to: rig.historyURL)
+    let env = rig.env(now: fixedNow, calendar: taipeiCalendar)
+
+    let nightly = CLIRunner.run(["show", "com.example.nightly"], env: env).stdout
+    #expect(nightly.contains("  Schedule: daily 04:00\n  Next:     tomorrow 04:00\n  Last run: about 04:44 today · ok\n"))
+
+    // No schedule and no history entry for the job.
+    let backup = CLIRunner.run(["show", "com.example.backup"], env: env).stdout
+    #expect(backup.contains("  Next:     not scheduled\n"))
+    #expect(backup.contains("  Last run: not seen yet\n"))
+}
+
+@Test func theListTableAndJSONHaveNoInfoLines() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    let env = rig.env(now: fixedNow, calendar: taipeiCalendar)
+    #expect(!CLIRunner.run([], env: env).stdout.contains("Next:"))
+    #expect(!CLIRunner.run(["--json"], env: env).stdout.contains("Last run"))
+    #expect(!CLIRunner.run(["show", "com.example.backup", "--json"], env: env).stdout.contains("Next"))
 }

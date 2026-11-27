@@ -20,6 +20,11 @@ public struct CLIEnvironment: Sendable {
     public var fileExists: @Sendable (String) -> Bool
     /// Marks stored under a different boot time are ignored (never rewritten).
     public var bootTime: Date?
+    /// Clock, calendar and home directory used for the `Next:` / `Last run:` lines of `show`.
+    /// Injectable so tests do not depend on the real time or time zone.
+    public var now: @Sendable () -> Date
+    public var calendar: Calendar
+    public var homeDirectory: String
 
     public init(
         directory: URL,
@@ -27,7 +32,10 @@ public struct CLIEnvironment: Sendable {
         uid: Int,
         historyURL: URL = History.defaultURL(),
         fileExists: @escaping @Sendable (String) -> Bool = { FileManager.default.fileExists(atPath: $0) },
-        bootTime: Date? = BootTime.current()
+        bootTime: Date? = BootTime.current(),
+        now: @escaping @Sendable () -> Date = { Date() },
+        calendar: Calendar = JobInfo.systemCalendar(),
+        homeDirectory: String = NSHomeDirectory()
     ) {
         self.directory = directory
         self.runner = runner
@@ -35,6 +43,9 @@ public struct CLIEnvironment: Sendable {
         self.historyURL = historyURL
         self.fileExists = fileExists
         self.bootTime = bootTime
+        self.now = now
+        self.calendar = calendar
+        self.homeDirectory = homeDirectory
     }
 }
 
@@ -81,15 +92,20 @@ public enum CLIRunner {
         JobScanner(directory: env.directory, runner: env.runner, uid: env.uid, fileExists: env.fileExists)
     }
 
-    /// Scan + handled marks from the app's history (read-only, never moves a corrupt file).
-    private static func reports(_ env: CLIEnvironment) -> [JobReport] {
+    /// The app's history (read-only, never moves a corrupt file).
+    private static func history(_ env: CLIEnvironment) -> History {
         var history = History.read(from: env.historyURL)
         if BootTime.isDifferentBoot(stored: history.bootTime, current: env.bootTime) { history.resetForReboot() }   // in memory only
-        return HandledMarker.apply(history, to: scanner(env).scan())
+        return history
+    }
+
+    /// Scan + handled marks from that history.
+    private static func reports(_ env: CLIEnvironment, history: History) -> [JobReport] {
+        HandledMarker.apply(history, to: scanner(env).scan())
     }
 
     private static func list(env: CLIEnvironment, failedOnly: Bool, json: Bool, all: Bool) -> CLIResult {
-        let scanned = reports(env)
+        let scanned = reports(env, history: history(env))
         var visible = all ? scanned : scanned.filter { !$0.isVendor }
         let hiddenJobs = all ? [] : scanned.filter { $0.isVendor }
         if failedOnly { visible = visible.filter(\.needsAttention) }
@@ -102,11 +118,16 @@ public enum CLIRunner {
     }
 
     private static func show(label: String, json: Bool, env: CLIEnvironment) -> CLIResult {
-        guard let report = reports(env).first(where: { $0.label == label }) else {
+        let history = history(env)
+        guard let report = reports(env, history: history).first(where: { $0.label == label }) else {
             return CLIResult(stderr: "launchdlens: no job with label '\(label)'\n", exitCode: 2)
         }
         let logs = LogReader.sections(for: report.definition)
-        let text = json ? JSONFormatter.show(report, logs: logs) : DetailFormatter.render(report, logs: logs)
+        let info = JobInfo.make(
+            report: report, history: history.labels[label], now: env.now(),
+            calendar: env.calendar, homeDirectory: env.homeDirectory)
+        let text = json ? JSONFormatter.show(report, logs: logs)
+                        : DetailFormatter.render(report, logs: logs, info: info)
         return CLIResult(stdout: text)
     }
 }

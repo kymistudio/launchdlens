@@ -80,3 +80,12 @@ private func report(_ label: String, _ status: JobStatus, runs: Int?, schedule: 
     #expect(text.contains("  Status:   failed (exit 127)\n"))
     #expect(text.contains("  Handled:  yes\n"))
 }
+
+@Test func detailShowsNextAndLastRunUnderScheduleOnlyWhenInfoIsGiven() {
+    let r = report("com.example.backup", .ok, runs: 4)
+    #expect(!DetailFormatter.render(r, logs: []).contains("Next:"))
+    let info = JobInfo(next: "tomorrow 04:00", lastRun: "about 04:44 today · ok", command: "/bin/true")
+    let text = DetailFormatter.render(r, logs: [], info: info)
+    #expect(text.contains("  Schedule: daily 04:00\n  Next:     tomorrow 04:00\n  Last run: about 04:44 today · ok\n  Runs:"))
+    #expect(!text.contains("Command:"))   // the CLI already prints "Program:"
+}

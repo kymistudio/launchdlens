@@ -56,12 +56,17 @@ public enum TableFormatter {
 }
 
 public enum DetailFormatter {
-    public static func render(_ report: JobReport, logs: [LogSection]) -> String {
+    /// `info` (when given) adds the `Next:` and `Last run:` lines under `Schedule:`.
+    public static func render(_ report: JobReport, logs: [LogSection], info: JobInfo? = nil) -> String {
         let job = report.definition
         var out = "\(report.label)\n"
         out += "  Status:   \(report.status.displayName)\n"
         if report.isHandled { out += "  Handled:  yes\n" }
         out += "  Schedule: \(report.schedule)\n"
+        if let info {
+            out += "  Next:     \(info.next)\n"
+            out += "  Last run: \(info.lastRun)\n"
+        }
         out += "  Runs:     \(report.runs.map(String.init) ?? "-")\n"
         out += "  Plist:    \(job.plistPath)\n"
         let command = (job.program.map { [$0] } ?? []) + job.programArguments
