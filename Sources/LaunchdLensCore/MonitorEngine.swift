@@ -80,6 +80,13 @@ public struct MonitorEngine: Sendable {
         }
     }
 
+    /// The stored history (run events per label), read under the same lock as `poll` and the
+    /// marks so it is never half-written. Read-only: a missing or corrupt file yields empty
+    /// history and is left where it is. The app uses this for the job info lines.
+    public func history() -> History {
+        lock.withLock { History.read(from: historyURL) }
+    }
+
     /// Marks the current failure of `label` (at `runs`) as handled. Returns false, writing
     /// nothing, when the job has no history or has moved on to a different run.
     @discardableResult

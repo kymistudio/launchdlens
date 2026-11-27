@@ -242,3 +242,39 @@ func aSmallBootTimeShiftIsNotAReboot(shift: Double) throws {
     #expect(result.newFailures.isEmpty)
     #expect(History.load(from: rig.historyURL).bootTime == bootA)
 }
+
+@Test func historyAccessorIsEmptyBeforeAnyPollAndCreatesNothing() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    #expect(rig.engine.history() == History())
+    #expect(!FileManager.default.fileExists(atPath: rig.historyURL.path))
+}
+
+@Test func historyAccessorExposesRunEventsAfterPolls() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    let engine = rig.engine
+    _ = engine.poll(now: t0)
+    #expect(engine.history().labels["com.example.backup"]?.events.isEmpty == true)   // first sight is not a run
+    rig.runner.responses["print gui/501/com.example.backup"] = CommandResult(
+        status: 0, stdout: Fixtures.launchctlPrint(label: "com.example.backup", state: "not running",
+                                                   topLevel: ["runs = 5", "last exit code = 127"]))
+    _ = engine.poll(now: t0 + 60)
+    let events = engine.history().labels["com.example.backup"]?.events
+    #expect(events == [RunEvent(runs: 5, exitCode: 127, observedAt: t0 + 60)])
+}
+
+@Test func historyAccessorLeavesACorruptFileInPlace() throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    try FileManager.default.createDirectory(
+        at: rig.historyURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("{not json".utf8).write(to: rig.historyURL)
+    #expect(rig.engine.history() == History())
+    #expect(try Data(contentsOf: rig.historyURL) == Data("{not json".utf8))
+}
+
+@Test func historyAccessorWorksFromADetachedTask() async throws {
+    let rig = try Rig(); defer { try? FileManager.default.removeItem(at: rig.dir) }
+    let engine = rig.engine
+    _ = engine.poll(now: t0)
+    let stored = await Task.detached { engine.history() }.value
+    #expect(stored.labels["com.example.backup"]?.lastRuns == 4)
+}

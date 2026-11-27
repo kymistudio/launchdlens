@@ -23,7 +23,7 @@ $ launchdlens
 |---|---|
 | `launchdlens` | table of your jobs: status, schedule, runs, last exit code, short hint |
 | `launchdlens --failed` | only failing jobs; **exit status 1 if any fail**, 0 otherwise (scriptable); failing vendor jobs do not affect the exit status unless `--all` is given; jobs marked **handled** in the menu bar app are excluded |
-| `launchdlens show <label>` | full detail, the fix hint, and the tail of the job's stderr/stdout logs |
+| `launchdlens show <label>` | full detail (including the **Next** and **Last run** lines), the fix hint, and the tail of the job's stderr/stdout logs |
 | `--json` | machine-readable output for `list` and `show` |
 | `--all` | include vendor jobs (programs inside an `.app` bundle or under `/Library/`) |
 | `--version`, `--help` | print the version, or the usage text |
@@ -38,7 +38,8 @@ Example hint for exit 127: *command not found — launchd's PATH is only
 
 A `checklist` icon in the menu bar. When something fails it gets a red badge with the
 count and VoiceOver reads "LaunchdLens: N failing jobs". The menu lists failing jobs
-first. Each job has a submenu: **Open Log**, **Reveal plist in Finder**, **Copy
+first. Each job has a submenu that starts with three read-only lines (**Next**, **Last run**,
+**Command**; see below) and then offers **Open Log**, **Reveal plist in Finder**, **Copy
 `launchctl print` command**, and **Run Now…** (asks for confirmation, then runs
 `launchctl kickstart gui/<uid>/<label>`) and **Remove…** (asks for confirmation,
 runs `launchctl bootout gui/<uid>/<label>` if the job is loaded, then moves the plist
@@ -69,6 +70,18 @@ not expose the last-run time, so history timestamps are the poll times at which 
 run was noticed. State lives in `~/Library/Application Support/LaunchdLens/history.json`.
 
 **Mark as Handled.** In the menu bar app, a failing job's submenu has "Mark as Handled": the red badge ignores it until that job runs again (a later failing run counts as new and notifies as usual; a success or a reboot clears it). Handled jobs stay in the list, greyed and shown as `failed (exit N) · handled`, with "Unmark Handled" to undo. The CLI follows these marks read-only: `~` in the table, `handled` in the HINT column, `"handled": true` in `--json`, and `--failed` skips them. Empty `{}` plists (placeholders left by updaters) are treated as vendor jobs.
+
+**Job info lines.** The top of each job's submenu (and `launchdlens show`) tells you when the job
+runs next, when it last ran and what it executes, e.g. `Next: tomorrow 04:00`,
+`Last run: about 04:44 today · ok`, `Command: /bin/zsh -i ~/Projects/…/scripts/run_daily.sh`
+(the `Command` line is menu-only; home is shown as `~` and long lines are shortened in the
+middle). *Next* is computed from `StartCalendarInterval` (launchd's own rules: a missing key is a
+wildcard, weekday 0 and 7 are Sunday, day and weekday match when either does); interval jobs show
+`every 5 min` because launchd does not expose its timer, and other jobs show `kept alive`,
+`at next login` or `not scheduled` (`not loaded` when launchd has not loaded the job). *Last run*
+is the time LaunchdLens noticed the run (hence "about"), with `ok` or `exit N`; it reads
+`not seen yet` until the app has observed a run, and it cannot see runs while the app is not
+running.
 
 ## What it does not do
 

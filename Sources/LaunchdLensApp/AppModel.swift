@@ -6,6 +6,8 @@ import Observation
 @Observable
 final class AppModel {
     var reports: [JobReport] = []
+    /// The engine's stored history as of the last poll; feeds the "Last run" info line.
+    var history = History()
     var showVendor: Bool {
         didSet { UserDefaults.standard.set(showVendor, forKey: "showVendorJobs") }
     }
@@ -59,12 +61,22 @@ final class AppModel {
         let engine = self.engine
         repeat {
             rerunRequested = false
-            let result = await Task.detached(priority: .utility) { engine.poll(now: Date()) }.value
+            let (result, stored) = await Task.detached(priority: .utility) {
+                (engine.poll(now: Date()), engine.history())
+            }.value
             reports = result.reports
+            history = stored
             for event in result.newFailures {
                 if let report = result.report(for: event) { FailureNotifier.send(report) }
             }
         } while rerunRequested
+    }
+
+    /// The three info lines of a job's submenu, computed from the current time and history.
+    func jobInfo(for report: JobReport) -> JobInfo {
+        JobInfo.make(
+            report: report, history: history.labels[report.label], now: Date(),
+            calendar: JobInfo.systemCalendar(), homeDirectory: NSHomeDirectory())
     }
 
     /// Marks or unmarks a failing job as handled. The engine call runs off the main thread

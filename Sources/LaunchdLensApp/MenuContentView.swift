@@ -38,6 +38,8 @@ private struct JobMenu: View {
         return text
     }
 
+    private var info: JobInfo { model.jobInfo(for: report) }
+
     private var hasLog: Bool {
         guard let path = JobActions.logPath(for: report.definition) else { return false }
         return FileManager.default.fileExists(atPath: path)
@@ -45,6 +47,10 @@ private struct JobMenu: View {
 
     var body: some View {
         Menu {
+            ForEach(info.lines, id: \.self) { line in
+                Text(line).disabled(true)
+            }
+            Divider()
             if let hint = report.hint {
                 Text(hint.full).disabled(true)
                 Divider()
