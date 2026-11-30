@@ -12,6 +12,9 @@ assemble_app() {
   rm -rf "$APP"
   mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
   cp "$bin" "$APP/Contents/MacOS/LaunchdLens"
+  # Drop debug symbols and local symbols: an unstripped release binary embeds absolute build paths.
+  strip -S -x "$APP/Contents/MacOS/LaunchdLens"
+  cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
   cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -22,6 +25,7 @@ assemble_app() {
     <key>CFBundleDisplayName</key><string>LaunchdLens</string>
     <key>CFBundleIdentifier</key><string>io.github.kyoangel.launchdlens</string>
     <key>CFBundleExecutable</key><string>LaunchdLens</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>${version}</string>
     <key>CFBundleShortVersionString</key><string>${version}</string>
