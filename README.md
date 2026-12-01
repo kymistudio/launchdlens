@@ -7,6 +7,28 @@ menu bar app that answer one question — *which of my scheduled jobs are failin
 
 It is not a plist editor. It never modifies your jobs.
 
+## Install
+
+With [Homebrew](https://brew.sh):
+
+```sh
+brew tap kyoangel/tap
+brew trust kyoangel/tap
+brew install --cask kyoangel/tap/launchdlens
+```
+
+Homebrew asks you to trust third-party taps once; `brew trust` does that.
+
+Or download `LaunchdLens-<version>.dmg` from the
+[latest release](https://github.com/kyoangel/launchdlens/releases/latest), open it and drag
+LaunchdLens to Applications.
+
+LaunchdLens is signed with a Developer ID and notarized by Apple, so it opens without
+Gatekeeper warnings. The download contains the menu bar app; for the `launchdlens` CLI,
+see [Build from source](#build-from-source).
+
+Requires macOS 14 Sonoma or later on Apple Silicon.
+
 ## CLI
 
 ```
