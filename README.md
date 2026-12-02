@@ -117,6 +117,12 @@ Everything runs locally. LaunchdLens makes no network requests and sends no tele
 It reads your plists and `launchctl print` output. Its only stored state is the history
 file at `~/Library/Application Support/LaunchdLens/history.json` (delete it to reset).
 
+## Support
+
+LaunchdLens is free. If it helps you, you can pay what you want for the same signed build on
+[Gumroad](https://kyoangel4.gumroad.com/l/launchdlens). It covers the Apple Developer ID needed for signing and
+notarization, and ongoing maintenance.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
