@@ -7,6 +7,13 @@ menu bar app that answer one question — *which of my scheduled jobs are failin
 
 It is not a plist editor. It never modifies your jobs.
 
+## ☁️ LaunchdLens Cloud — cloud monitoring (waitlist open)
+
+LaunchdLens only watches your Mac while it's awake. LaunchdLens Cloud is the hosted version: your scheduled jobs ping the cloud when they finish, and if a ping goes missing, you get notified (LINE / Email) — so a silently failed backup, report, or cert renewal doesn't go unnoticed. Free tier includes 5 monitors.
+
+👉 Learn more: https://muse.ai/s/launchdlens-cloud-xoxt6xruxqqnihu/7VVeyxItYrOu4hx_j3aKXXTzN5Rj_2dGfuu0rxMq2qQ
+📋 Join the waitlist: https://docs.google.com/forms/d/e/1FAIpQLSfsvwX4P35amHk4P6CworfatGJ6uz9lX63o0f0lgJOQwcfVgQ/viewform
+
 ## Install
 
 With [Homebrew](https://brew.sh):
