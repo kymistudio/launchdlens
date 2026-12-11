@@ -12,15 +12,15 @@ It is not a plist editor. It never modifies your jobs.
 With [Homebrew](https://brew.sh):
 
 ```sh
-brew tap kyoangel/tap
-brew trust kyoangel/tap
-brew install --cask kyoangel/tap/launchdlens
+brew tap kymistudio/tap
+brew trust kymistudio/tap
+brew install --cask kymistudio/tap/launchdlens
 ```
 
 Homebrew asks you to trust third-party taps once; `brew trust` does that.
 
 Or download `LaunchdLens-<version>.dmg` from the
-[latest release](https://github.com/kyoangel/launchdlens/releases/latest), open it and drag
+[latest release](https://github.com/kymistudio/launchdlens/releases/latest), open it and drag
 LaunchdLens to Applications.
 
 LaunchdLens is signed with a Developer ID and notarized by Apple, so it opens without
@@ -118,9 +118,9 @@ It reads your plists and `launchctl print` output. Its only stored state is the 
 file at `~/Library/Application Support/LaunchdLens/history.json` (delete it to reset).
 
 ## Support
-
-LaunchdLens is free. If it helps you, you can pay what you want for the same signed build on
-[Gumroad](https://kyoangel4.gumroad.com/l/launchdlens). It covers the Apple Developer ID needed for signing and
+LaunchdLens is free. If it
+helps you, you can pay what you want for the same signed build on
+[Gumroad](https://kymistudio.gumroad.com). It covers the Apple Developer ID needed for signing and
 notarization, and ongoing maintenance.
 
 ## License
